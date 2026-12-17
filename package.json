@@ -1,0 +1,30 @@
+{
+  "name": "slotmatch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "build": "npm run compile && vite build",
+    "start": "npm run build && node server.mjs",
+    "serve": "node server.mjs",
+    "test": "npm run compile && node --test test/*.test.mjs",
+    "dev": "npm run compile && node server.mjs --dev",
+    "benchmark": "npm run compile && node scripts/benchmark.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "@fontsource-variable/space-grotesk": "^5.2.0",
+    "express": "5.2.1",
+    "lucide-react": "^0.545.0",
+    "papaparse": "5.5.3",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "vite": "8.1.7"
+  }
+}

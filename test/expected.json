@@ -1,0 +1,56 @@
+[
+  {
+    "name": "01-greedy-trap",
+    "maximum": 2,
+    "greedy": 1,
+    "scenario": "The first student has two options. The second has only one."
+  },
+  {
+    "name": "02-no-overlap",
+    "maximum": 0,
+    "greedy": 0,
+    "scenario": "No student has a compatible slot."
+  },
+  {
+    "name": "03-bottleneck",
+    "maximum": 4,
+    "greedy": 4,
+    "scenario": "Five slots exist, but three students can only use the first two."
+  },
+  {
+    "name": "04-one-slot",
+    "maximum": 1,
+    "greedy": 1,
+    "scenario": "Nine people want a single slot. Any one winner is valid."
+  },
+  {
+    "name": "05-long-chain",
+    "maximum": 80,
+    "greedy": 79,
+    "scenario": "A flexible chain of 79 students precedes a student who can take only slot 1."
+  },
+  {
+    "name": "06-club",
+    "maximum": 8,
+    "greedy": 6,
+    "scenario": "The eight-student mock drive in demo/."
+  },
+  {
+    "name": "07-cancellation",
+    "maximum": 5,
+    "greedy": 4,
+    "scenario": "Mentor M1 cancels. Keep IDs unchanged and remove all edges to M1 slots."
+  },
+  {
+    "name": "08-oversubscribed",
+    "maximum": 147,
+    "greedy": 134,
+    "scenario": "Synthetic load test. Each student gets one to 5 distinct options, in random order."
+  },
+  {
+    "name": "09-large",
+    "maximum": 971,
+    "greedy": 822,
+    "scenario": "Synthetic load test. Each student gets one to 7 distinct options, in random order."
+  }
+]

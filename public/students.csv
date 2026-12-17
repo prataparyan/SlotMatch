@@ -1,0 +1,9 @@
+student_id,topic,available_times
+1,DSA,09:00|09:30|10:00
+2,DSA,09:00|09:30
+3,DSA,09:00
+4,DSA,09:00
+5,DSA,09:30
+6,Web,09:00|09:30|10:00
+7,Web,09:00
+8,Web,09:30

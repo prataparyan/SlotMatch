@@ -1,0 +1,9 @@
+slot_id,mentor_id,topic,start_time
+1,M1,DSA,09:00
+2,M1,DSA,09:30
+3,M1,DSA,10:00
+4,M2,DSA,09:00
+5,M2,DSA,09:30
+6,M3,Web,09:00
+7,M3,Web,09:30
+8,M3,Web,10:00

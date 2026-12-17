@@ -1,0 +1,79 @@
+import { solve, requireInput as check } from './runtime.mjs';
+const text = (x, n = 60) =>
+  typeof x === 'string' && x.trim().length > 0 && x.length <= n && !/[\r\n\0]/.test(x);
+const validTime = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
+const topic = (x) => x.trim().toLowerCase();
+export async function schedule({ students, slots }) {
+  check(Array.isArray(students) && students.length <= 2000, 'Use up to 2,000 students.');
+  check(Array.isArray(slots) && slots.length <= 2000, 'Use up to 2,000 slots.');
+  const ids = new Set(),
+    used = new Set(),
+    free = new Map();
+  slots.forEach((s, i) => {
+    check(
+      s &&
+        text(s.id) &&
+        text(s.mentor) &&
+        text(s.topic, 35) &&
+        validTime(s.time) &&
+        typeof s.active === 'boolean',
+      'Each slot needs an ID, mentor, topic, active flag and time at :00 or :30.',
+    );
+    check(!ids.has(s.id), 'Duplicate slot ID ' + s.id);
+    ids.add(s.id);
+    const key = topic(s.mentor) + '/' + s.time;
+    check(!used.has(key), 'Overlapping slots for ' + s.mentor + ' at ' + s.time + '.');
+    used.add(key);
+    if (s.active) {
+      const slot = topic(s.topic) + '/' + s.time;
+      if (!free.has(slot)) free.set(slot, []);
+      free.get(slot).push(i);
+    }
+  });
+  ids.clear();
+  const edges = [],
+    eligible = [];
+  students.forEach((s, i) => {
+    check(
+      s &&
+        text(s.id) &&
+        text(s.name) &&
+        text(s.topic, 35) &&
+        Array.isArray(s.times) &&
+        s.times.length > 0 &&
+        s.times.length <= 48 &&
+        s.times.every(validTime),
+      'Each student needs an ID, name, topic and one or more half-hour start times.',
+    );
+    check(!ids.has(s.id), 'Duplicate student ID ' + s.id);
+    ids.add(s.id);
+    const options = [...new Set(s.times)]
+      .flatMap((time) => free.get(topic(s.topic) + '/' + time) || [])
+      .sort((a, b) => a - b);
+    check(
+      edges.length + options.length <= 500000,
+      'Too many eligible pairs. Split your drive into smaller groups.',
+    );
+    eligible.push(options.length);
+    for (const v of options) edges.push(i + 1 + ' ' + (v + 1));
+  });
+  const input =
+    [students.length, slots.length, edges.length].join(' ') + '\n' + edges.join('\n') + '\n';
+  const output = (await solve(input, ['--compare'])).split(/\s+/).map(Number);
+  let index = 0;
+  function read() {
+    const n = output[index++];
+    const matches = Array.from({ length: n }, () => ({
+      student: students[output[index++] - 1].id,
+      slot: slots[output[index++] - 1].id,
+    }));
+    const assigned = new Set(matches.map((x) => x.student));
+    const waiting = students.flatMap((s, i) =>
+      assigned.has(s.id)
+        ? []
+        : [{ student: s.id, reason: eligible[i] ? 'Slots full' : 'No compatible slot' }],
+    );
+    return { matches, waiting };
+  }
+  return { greedy: read(), optimized: read(), edges: edges.length };
+}
