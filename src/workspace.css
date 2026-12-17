@@ -1,0 +1,272 @@
+[hidden] {
+  display: none !important;
+}
+.entryPage {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 3vw;
+  background: radial-gradient(ellipse at 10% 20%, #ecebff, transparent 50%), #f6f7fc;
+}
+.loginPanel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(960px, 100%);
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 16px 70px #37347b14;
+  border-radius: 26px;
+  overflow: hidden;
+}
+.intro,
+.loginForm {
+  padding: clamp(32px, 4.2vw, 60px);
+}
+.intro {
+  background:
+    radial-gradient(ellipse at bottom right, #a394ff, transparent 67%),
+    linear-gradient(145deg, #4136bd, #5846df);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.intro .brand img {
+  border: 1px solid #fff7;
+  border-radius: 11px;
+}
+.intro h1 {
+  font-size: clamp(29px, 3vw, 39px);
+  line-height: 1.12;
+  margin-top: 48px;
+  max-width: 340px;
+}
+.intro p {
+  color: #edecff;
+  font-size: 15px;
+  margin-bottom: 32px;
+}
+.illustration {
+  display: grid;
+  gap: 6px;
+  padding: 18px;
+  background: #fff;
+  border-radius: 16px;
+  color: #494c73;
+  box-shadow: 0 14px 25px #3026c344;
+}
+.sampleRow {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1.5fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.sampleRow b {
+  font-size: 12px;
+  color: #686c85;
+  padding: 0 5px 5px;
+}
+.sampleRow span {
+  padding: 10px 7px;
+  font-weight: 600;
+}
+.sampleRow span + span {
+  border-radius: 6px;
+  background: #f0eeff;
+  color: #5149c5;
+  border-left: 3px solid #8575ff;
+}
+.sampleRow span:last-child {
+  background: #e3f7f4;
+  color: #126e63;
+  border-color: #23b9aa;
+}
+.loginForm {
+  align-self: center;
+}
+.loginForm h2 {
+  font-size: 27px;
+  letter-spacing: -1px;
+}
+.loginForm p {
+  margin: 8px 0 22px;
+}
+.loginForm input:not([type='checkbox']) {
+  padding: 13px;
+}
+.loginForm .primary,
+.switchAuth {
+  width: 100%;
+  padding: 13px;
+}
+.loginForm .primary {
+  margin-top: 24px;
+}
+.switchAuth {
+  margin-top: 9px;
+  border: 0;
+  color: var(--accent);
+}
+.loginIcon {
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  background: #eeedff;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  width: 46px;
+  height: 46px;
+}
+.loginIcon svg {
+  width: 23px;
+  height: 23px;
+}
+.notice,
+.accessRow,
+.userRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+.notice {
+  background: #edebff;
+  color: #49429d;
+  padding: 10px 15px;
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+.notice button {
+  color: inherit;
+  border-color: #dedafb;
+  padding: 8px 12px;
+}
+.drivePanel .full span {
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.driveList {
+  max-height: 225px;
+  overflow: auto;
+}
+.drivePanel form,
+.legacy,
+.accessRow {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 16px;
+}
+.drivePanel form label {
+  margin-top: 0;
+}
+.accessRow select {
+  font: inherit;
+  background: white;
+  padding: 9px;
+  color: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.accessRow,
+.userRow {
+  flex-wrap: wrap;
+}
+.accessRow b,
+.userRow b {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.grid .card:disabled,
+.chips button:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+.title {
+  overflow-wrap: anywhere;
+}
+.title > div {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .pages {
+    gap: 0;
+  }
+  .pages button {
+    padding: 0 6px;
+  }
+  .picker {
+    padding: 9px;
+  }
+  .title .actions {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  .entryPage {
+    padding: 18px;
+  }
+  .loginPanel {
+    display: block;
+    max-width: 460px;
+    border-radius: 18px;
+  }
+  .intro {
+    padding: 24px 26px;
+  }
+  .intro h1 {
+    margin-top: 20px;
+    font-size: 25px;
+  }
+  .intro p,
+  .illustration,
+  .loginIcon {
+    display: none;
+  }
+  .loginForm {
+    padding: 26px;
+  }
+  .loginForm h2 {
+    font-size: 23px;
+  }
+  nav > .wrap {
+    gap: 4px;
+  }
+  nav .brand {
+    font-size: 21px;
+    gap: 6px;
+  }
+  nav .brand img {
+    width: 30px;
+  }
+  nav .status {
+    gap: 0;
+  }
+  nav .picker {
+    font-size: 12px;
+  }
+  .title .actions button {
+    padding: 9px;
+  }
+  .title .actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 390px) {
+  .status svg {
+    display: none;
+  }
+  .loginForm {
+    padding: 20px;
+  }
+  .entryPage {
+    padding: 10px;
+  }
+  .title .actions button {
+    font-size: 12px;
+    padding: 8px;
+    gap: 4px;
+  }
+}

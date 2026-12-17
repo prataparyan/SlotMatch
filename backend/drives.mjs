@@ -1,0 +1,219 @@
+import { schedule } from '../schedule.mjs';
+import { requireInput as check } from '../runtime.mjs';
+
+const username = { select: { username: true } };
+const readable = (userId) => ({ OR: [{ ownerId: userId }, { members: { some: { userId } } }] });
+const writable = (userId) => ({
+  OR: [{ ownerId: userId }, { members: { some: { userId, role: 'COORDINATOR' } } }],
+});
+const identity = {
+  id: true,
+  name: true,
+  ownerId: true,
+  version: true,
+  sample: true,
+  updatedAt: true,
+  owner: username,
+  members: { select: { userId: true, role: true, user: username } },
+};
+function summary(row, userId) {
+  const owner = row.ownerId === userId;
+  return {
+    id: row.id,
+    name: row.name,
+    owner: row.owner.username,
+    version: row.version,
+    sample: row.sample,
+    updatedAt: row.updatedAt,
+    role: owner ? 'OWNER' : row.members.find((m) => m.userId === userId).role,
+    ...(owner && {
+      members: row.members.map((m) => ({ username: m.user.username, role: m.role })),
+    }),
+  };
+}
+export function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+export async function listDrives(db, userId) {
+  const rows = await db.drive.findMany({
+    where: readable(userId),
+    select: identity,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+  });
+  return rows.map((row) => summary(row, userId));
+}
+
+const key = (topic, time) => topic.trim().toLowerCase() + '/' + time;
+async function read(tx, id, userId) {
+  const row = await tx.drive.findFirst({
+    where: { id, ...readable(userId) },
+    select: {
+      ...identity,
+      edges: true,
+      students: {
+        orderBy: { position: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          topic: true,
+          times: true,
+          assignments: { select: { strategy: true, slotId: true } },
+        },
+      },
+      slots: {
+        orderBy: { position: 'asc' },
+        select: { id: true, mentor: true, time: true, topic: true, active: true },
+      },
+    },
+  });
+  if (!row) throw httpError(404, 'Drive unavailable. Check your access.');
+  const { slots } = row;
+  const result = {
+    edges: row.edges,
+    greedy: { matches: [], waiting: [] },
+    optimized: { matches: [], waiting: [] },
+  };
+  const available = new Set(slots.filter((s) => s.active).map((s) => key(s.topic, s.time)));
+  const students = row.students.map(({ assignments, ...student }) => {
+    for (const strategy of ['greedy', 'optimized']) {
+      const match = assignments.find((a) => a.strategy === strategy);
+      if (match) result[strategy].matches.push({ student: student.id, slot: match.slotId });
+      else
+        result[strategy].waiting.push({
+          student: student.id,
+          reason: student.times.some((t) => available.has(key(student.topic, t)))
+            ? 'Slots full'
+            : 'No compatible slot',
+        });
+    }
+    return student;
+  });
+  return { ...summary(row, userId), students, slots, result };
+}
+export const getDrive = (db, id, userId) =>
+  db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
+
+export async function prepareDrive(data) {
+  check(
+    typeof data?.name === 'string' &&
+      data.name.trim() &&
+      data.name.length <= 60 &&
+      !/[\r\n\0]/.test(data.name),
+    'Enter a drive name up to 60 characters.',
+  );
+  // Clients submit the roster only. Never trust a supplied matching or owner.
+  const result = await schedule(data);
+  return {
+    name: data.name.trim(),
+    sample: data.sample === true,
+    students: data.students,
+    slots: data.slots,
+    result,
+  };
+}
+
+// The version check, roster changes and both matching strategies commit together.
+async function insertRoster(tx, driveId, { students, slots, result }) {
+  const mentors = [...new Set(slots.map((s) => s.mentor))];
+  if (students.length)
+    await tx.student.createMany({
+      data: students.map(({ id, name, topic, times }, position) => ({
+        driveId,
+        position,
+        id,
+        name,
+        topic,
+        times,
+      })),
+    });
+  if (mentors.length)
+    await tx.mentor.createMany({ data: mentors.map((name) => ({ driveId, name })) });
+  if (slots.length)
+    await tx.slot.createMany({
+      data: slots.map(({ id, mentor, topic, time, active }, position) => ({
+        driveId,
+        id,
+        mentor,
+        topic,
+        time,
+        active,
+        position,
+      })),
+    });
+  const rows = ['greedy', 'optimized'].flatMap((strategy) =>
+    result[strategy].matches.map(({ student, slot }) => ({
+      driveId,
+      strategy,
+      studentId: student,
+      slotId: slot,
+    })),
+  );
+  if (rows.length) await tx.assignment.createMany({ data: rows });
+}
+export async function createDrive(tx, ownerId, prepared) {
+  const { name, sample, result } = prepared;
+  const { id } = await tx.drive.create({ data: { name, sample, ownerId, edges: result.edges } });
+  await insertRoster(tx, id, prepared);
+  return read(tx, id, ownerId);
+}
+
+const stale = () =>
+  httpError(409, 'Someone updated this drive. Reload the latest version before editing.');
+export async function updateDrive(db, id, userId, data) {
+  check(Number.isSafeInteger(data?.version) && data.version > 0, 'Drive version required.');
+  const access = await db.drive.findFirst({
+    where: { id, ...writable(userId) },
+    select: { version: true },
+  });
+  if (!access) throw httpError(403, 'You do not have permission to edit this drive.');
+  if (access.version !== data.version) throw stale();
+  const prepared = await prepareDrive(data);
+  return db.$transaction(
+    async (tx) => {
+      const change = await tx.drive.updateMany({
+        where: { id, version: data.version, ...writable(userId) },
+        data: {
+          name: prepared.name,
+          sample: prepared.sample,
+          edges: prepared.result.edges,
+          version: { increment: 1 },
+        },
+      });
+      if (!change.count) throw stale();
+      // Cascades remove the old assignments and slots. Preserve drive and membership IDs.
+      await tx.student.deleteMany({ where: { driveId: id } });
+      await tx.mentor.deleteMany({ where: { driveId: id } });
+      await insertRoster(tx, id, prepared);
+      return read(tx, id, userId);
+    },
+    { timeout: 20000 },
+  );
+}
+
+export async function shareDrive(db, id, userId, { username, role, version }) {
+  check(['COORDINATOR', 'VIEWER', 'REMOVE'].includes(role), 'Invalid access level.');
+  check(Number.isSafeInteger(version) && version > 0, 'Drive version required.');
+  return db.$transaction(async (tx) => {
+    const drive = await tx.drive.findFirst({
+      where: { id, ownerId: userId },
+      select: { id: true },
+    });
+    if (!drive) throw httpError(403, 'Only the drive owner can manage access.');
+    const target = await tx.user.findUnique({ where: { username }, select: { id: true } });
+    check(target && target.id !== userId, 'Enter another registered username.');
+    const change = await tx.drive.updateMany({
+      where: { id, version, ownerId: userId },
+      data: { version: { increment: 1 } },
+    });
+    if (!change.count) throw stale();
+    const pair = { driveId: id, userId: target.id };
+    if (role === 'REMOVE') await tx.membership.deleteMany({ where: pair });
+    else
+      await tx.membership.upsert({
+        where: { driveId_userId: pair },
+        create: { ...pair, role },
+        update: { role },
+      });
+    return read(tx, id, userId);
+  });
+}

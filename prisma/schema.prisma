@@ -1,0 +1,121 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  COORDINATOR
+  VIEWER
+}
+
+enum Strategy {
+  greedy
+  optimized
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  username     String       @unique @db.VarChar(32)
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  sessions     Session[]
+  drives       Drive[]
+  memberships  Membership[]
+}
+
+model Session {
+  digest    String   @id @db.Char(64)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Drive {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @db.VarChar(60)
+  ownerId   String       @db.Uuid
+  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  version   Int          @default(1)
+  sample    Boolean      @default(false)
+  edges     Int
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  members   Membership[]
+  students  Student[]
+  mentors   Mentor[]
+  slots     Slot[]
+
+  @@index([ownerId, updatedAt])
+}
+
+model Membership {
+  driveId String @db.Uuid
+  userId  String @db.Uuid
+  role    Role
+  drive   Drive  @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([driveId, userId])
+  @@index([userId])
+}
+
+model Student {
+  driveId     String       @db.Uuid
+  id          String       @db.VarChar(60)
+  name        String       @db.VarChar(60)
+  topic       String       @db.VarChar(35)
+  times       String[]
+  position    Int
+  drive       Drive        @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  assignments Assignment[]
+
+  @@id([driveId, id])
+  @@unique([driveId, position])
+}
+
+model Mentor {
+  driveId String @db.Uuid
+  name    String @db.VarChar(60)
+  drive   Drive  @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  slots   Slot[]
+
+  @@id([driveId, name])
+}
+
+model Slot {
+  driveId     String       @db.Uuid
+  id          String       @db.VarChar(60)
+  mentor      String       @db.VarChar(60)
+  topic       String       @db.VarChar(35)
+  time        String       @db.VarChar(5)
+  active      Boolean
+  position    Int
+  drive       Drive        @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  host        Mentor       @relation(fields: [driveId, mentor], references: [driveId, name], onDelete: Cascade)
+  assignments Assignment[]
+
+  @@id([driveId, id])
+  @@unique([driveId, position])
+  @@unique([driveId, mentor, time])
+}
+
+model Assignment {
+  driveId   String   @db.Uuid
+  strategy  Strategy
+  studentId String   @db.VarChar(60)
+  slotId    String   @db.VarChar(60)
+  student   Student  @relation(fields: [driveId, studentId], references: [driveId, id], onDelete: Cascade)
+  slot      Slot     @relation(fields: [driveId, slotId], references: [driveId, id], onDelete: Cascade)
+
+  @@id([driveId, strategy, studentId])
+  @@unique([driveId, strategy, slotId])
+  @@index([driveId, studentId])
+  @@index([driveId, slotId])
+}

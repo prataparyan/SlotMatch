@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 export async function parseCSV(file, headers, limit) {
   if (!file || file.size > 1000000) throw Error('Choose a CSV file up to 1 MB.');
   const result = Papa.parse(await file.text(), {
@@ -25,71 +25,15 @@ export function download(name, content, type = 'text/csv;charset=utf-8') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export const csv = (name, rows) => download(name, Papa.unparse(rows, { escapeFormulae: true }));
-export function useStore(key, defaults) {
-  const [data, set] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem(key)) || defaults;
-    } catch {
-      return defaults;
-    }
+export async function api(path, method = 'GET', body) {
+  const res = await fetch('/api/' + path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
   });
-  const [saved, setSaved] = useState(true);
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(data));
-      setSaved(true);
-    } catch {
-      setSaved(false);
-    }
-  }, [key, data]);
-  return [data, set, saved];
-}
-export async function request(url, data, signal) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    signal,
-  });
-  const result = await res.json();
-  if (!res.ok) throw Error(result.error || 'Calculation failed.');
-  return result;
-}
-export function useResult(url, payload) {
-  const body = JSON.stringify(payload);
-  const [state, set] = useState({});
-  // Validate an edit before replacing the last usable data. Retain that response
-  // for the next render so a save only invokes the native solver once.
-  const pending = useRef(null);
-  async function prepare(next) {
-    const key = JSON.stringify(next);
-    if (state.body === key && state.result) return;
-    const result = await request(url, next);
-    pending.current = { body: key, result };
-  }
-  const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    if (pending.current?.body === body) {
-      set(pending.current);
-      pending.current = null;
-      return;
-    }
-    const controller = new AbortController();
-    set({ loading: true });
-    request(url, JSON.parse(body), controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) set({ body, result });
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) set({ body, error: err.message });
-      });
-    return () => controller.abort();
-  }, [url, body, retry]);
-  return {
-    ...(state.body === body ? state : { loading: true }),
-    prepare,
-    retry: () => setRetry((x) => x + 1),
-  };
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(Error(data.error || 'Please retry.'), { status: res.status });
+  return data;
 }
 export function useDialog(onClose) {
   const ref = useRef(null);

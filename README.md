@@ -4,39 +4,65 @@ Schedule a one-day mock interview drive from two CSV files. Each student request
 
 ![SlotMatch sample timetable](docs/preview.png)
 
+React displays the timetable. Express validates the roster and passes a graph of numeric IDs to a C++17 solver. Prisma stores the roster, team access and both matching plans in PostgreSQL.
+
 ## Run locally
 
-Install Node.js 22.12+ (tested on Node 24), npm and a C++17 compiler. Use Apple's command line tools on macOS, g++ on Linux or MinGW-w64 on Windows. The compiler command defaults to `c++`. Set `CXX` to the compiler executable if needed.
+Use Node.js 24, npm and a C++17 compiler. Use Apple's command line tools on macOS, g++ on Linux or MinGW-w64 on Windows. The compiler command defaults to `c++`. Set `CXX` to the compiler executable if needed. Run as a regular user with npm install scripts enabled.
 
 ```sh
 npm ci
 npm start
 ```
 
-Open [localhost:4210](http://localhost:4210). No database, account or API key is required. The React interface saves the most recent drive in local browser storage. The local Express server receives the roster for validation and processing. The solver receives numeric IDs only. Refreshing keeps the last drive in that browser. Export both input files to keep a backup. Use anonymous student IDs for a public demo.
+Open [localhost:4210](http://localhost:4210) and select **Create an account**. Pick a username with 3–32 letters, digits or underscores and a password with 10–128 characters. Your first drive contains sample data. There is no email or password recovery flow.
+
+By default, the app starts a local PostgreSQL server on loopback, applies [migrations](prisma/migrations) and stores data in `.slotmatch/pgdata`. No separate database installation is needed. Keep the entire `.slotmatch/` directory private. It holds the database and its generated password. Deleting it removes local accounts and schedules. Export your student and slot CSVs to keep a portable copy of a roster.
+
+**Upgrading from the browser-only version?** Stop the old server, run the commands above and sign in using the same browser profile, hostname and port. If an edited drive is available, choose **Review import** → **Import browser drive**. This creates a separate drive under your account and preserves the original browser copy.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Compile C++ and serve with Vite for frontend editing |
-| `npm test` | Compile the solver and run 13 automated tests |
+| `npm test` | Run the solver tests and API tests against a temporary PostgreSQL instance |
 | `npm run benchmark` | Compare algorithms across reproducible student orders |
-| `npm run build` | Create the native binary and production UI |
+| `npm run build` | Generate the Prisma client, compile C++ and build the production UI |
 | `npm run serve` | Run an existing build |
 
-Restart after editing C++ or server files. Set PORT to change the port. The server binds to loopback by default.
+Restart after editing C++ or server files. The server binds to loopback by default. If port 4210 is busy, stop the previous process in its terminal or set `PORT` to a free port.
+
+## Saving and sharing drives
+
+Use **My drives** to switch drives, create a blank drive or sign out. To try sharing, have a second user register on the same app instance in a separate browser profile. Choose **Share** and enter their username.
+
+| Role | View and export | Edit and rematch | Manage access |
+| --- | --- | --- | --- |
+| Owner | Yes | Yes | Yes |
+| Coordinator | Yes | Yes | No |
+| Viewer | Yes | No | No |
+
+The [schema](prisma/schema.prisma) connects users to drives through ownership or membership. Each drive has its own students, mentors and slots. Unique constraints prevent assigning a student or slot twice within a matching strategy. Each edit saves the roster and both plans in one transaction. If two editors submit the same drive version, one succeeds and the other receives an HTTP 409. Select **Reload latest** before applying the second edit again.
+
+Passwords are hashed with scrypt. Sessions use a seven-day HttpOnly cookie and a token digest in PostgreSQL. For demos, use synthetic student data.
+
+### Using an existing PostgreSQL database
+
+Copy [`.env.example`](.env.example) to `.env` and set `DATABASE_URL` to a dedicated PostgreSQL database. The user must be able to apply migrations. Restart the app. Changing the URL selects a different database and does not copy existing data. Keep credentials out of Git and maintain separate database backups.
+
+Production mode (`NODE_ENV=production`) requires `DATABASE_URL`. For an HTTPS reverse proxy, set `APP_ORIGIN` to the exact public origin without a trailing slash and `COOKIE_SECURE=true`. Account registration is open, so restrict access to the app before using it for a private event.
 
 ## A 90-second walkthrough
 
 1. The sample has 21 students, 20 slots and 50 eligible pairs. Click **Optimized** and select **Greedy**. First-fit schedules 15 students. Hopcroft–Karp schedules 19.
 2. Open **Import CSV**, download both examples and import them unchanged. First-fit schedules 6 of 8 students. Maximum matching schedules 8.
 3. Go to **Mentors** and cancel all of M1's sessions. Five students can still get interviews. Open **Waitlist** and inspect the reasons. Undo the cancellation.
-4. Add a student, edit availability, then export the timetable. Start a blank drive using the reset arrow in the top bar.
+4. Add a student, edit availability, then export the timetable. Start a blank drive from **My drives**.
 
 ## Input and output
 
 - [students.csv](public/students.csv) requires student_id, topic and available_times. The optional name column replaces the generated display name. Separate times with a vertical bar, for example `09:00|09:30|10:00`.
 - [slots.csv](public/slots.csv) requires slot_id, mentor_id, topic and start_time. The optional active column accepts false, no or 0 for suspended slots. Each mentor has a unique start time. Use HH:00 or HH:30 on one local day.
-- IDs must be unique within each file. Topic comparisons ignore capitalization and outer whitespace. The inputs are limited to 2,000 students, 2,000 slots, 500,000 eligible pairs and a 1 MB JSON request.
+- IDs must be unique within each file. Topic comparisons ignore capitalization and outer whitespace. The inputs are limited to 2,000 students, 2,000 slots, 500,000 eligible pairs, 1 MB per CSV file and 2 MB per JSON request.
 - Schedule export includes all students with an assignment or a waitlist reason. Export students and slots separately for re-import.
 
 ## Why matching works
@@ -49,7 +75,16 @@ A bigger matching increases coverage. It does not assign a priority to one stude
 
 ### API and CLI
 
-`POST /api/schedule` accepts JSON like this. The response contains greedy and optimized plans, each with matches and waiting records, plus the edge count.
+Register or sign in via `POST /api/register` or `POST /api/login` with a JSON username and password. Send the session cookie on subsequent requests. Use `GET /api/session` to list accessible drives and `POST /api/logout` with an empty JSON object to sign out.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/drives` | Create a drive from a name, students and slots |
+| `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
+| `PUT /api/drives/:id` | Replace a roster by sending the name, students, slots and current version |
+| `PUT /api/drives/:id/members` | As owner, send a username, current version and role (`VIEWER`, `COORDINATOR` or `REMOVE`) |
+
+Authenticated clients can call `POST /api/schedule` to preview a roster without saving it. The response contains greedy and optimized plans, each with matches and waiting records, plus the edge count.
 
 ```json
 {
@@ -68,6 +103,8 @@ npm run compile
 ## Evidence and next experiments
 
 The [test suite](test/scheduler.test.mjs) checks nine synthetic fixtures including a bottleneck, cancellations, a long augmenting path and a 1,000-student graph. It checks feasibility and compares 25 seeded small graphs with independent exhaustive search.
+
+The [integration tests](test/database.test.mjs) create a temporary PostgreSQL cluster, apply the same migrations as the app and send HTTP requests from separate clients. They cover login, sharing, revocation, concurrent edits and persistence after a database restart.
 
 On the 1,000-student, 1,000-slot synthetic graph, the supplied order gives 822 greedy matches and 971 maximum matches. Across 15 seeded student orders the medians are 827 and 971. The benchmark includes native process startup and communication. These figures describe synthetic inputs. Measure a volunteer pilot separately before claiming student impact.
 

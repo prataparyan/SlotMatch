@@ -4,7 +4,9 @@ import {
   CalendarDays,
   Users,
   UserRoundCheck,
-  RotateCcw,
+  FolderOpen,
+  UsersRound,
+  RefreshCw,
   CloudCheck,
   Upload,
   Download,
@@ -25,11 +27,12 @@ import {
 } from 'lucide-react';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/space-grotesk';
-import { useStore, useDialog, useResult, csv } from './utils.js';
-import { demo, times, clock, initials, topics, loadCSV } from './data.js';
+import { useDialog, csv } from './utils.js';
+import { Workspace, DrivePanel, SharePanel } from './Workspace.jsx';
+import { times, clock, initials, topics, loadCSV } from './data.js';
 import './style.css';
 
-const endpoint = '/api/schedule';
+import './workspace.css';
 const group = (a) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
 const pages = [
@@ -43,7 +46,8 @@ const titles = {
   slot: 'Interview slot',
   compare: 'Matching comparison',
   import: 'Import a drive',
-  reset: 'Start a new drive',
+  drives: 'My drives',
+  share: 'Manage access',
   name: 'Rename drive',
   export: 'Export CSV',
 };
@@ -62,8 +66,8 @@ function Dialog({ close, title, children }) {
     </dialog>
   );
 }
-function App() {
-  const [data, setData, saved] = useStore('slotmatch-drive-v1', demo);
+function App({ data, workspace }) {
+  const editable = data.role !== 'VIEWER';
   const [page, go] = useState('Schedule'),
     [q, search] = useState(''),
     [mode, choose] = useState('optimized'),
@@ -86,7 +90,7 @@ function App() {
     wait(false);
   };
   const { students, slots } = data;
-  const { result, loading, error, retry, prepare } = useResult(endpoint, { students, slots });
+  const { result } = data;
   const plan = result?.[mode],
     count = plan?.matches.length ?? 0;
   const hours = group(slots.map((s) => s.time)).sort(),
@@ -112,12 +116,12 @@ function App() {
   );
   const item = dialog?.item,
     kind = dialog?.kind;
-  const save = async (next, reset = false) => {
+  const save = async (next, reset = false, isUndo = false) => {
+    if (busy || !editable) return;
     working(true);
     try {
-      await prepare({ students: next.students, slots: next.slots });
-      undo(data);
-      setData(next);
+      await workspace.save(next);
+      undo(isUndo ? null : data);
       close();
       search('');
       if (reset) {
@@ -145,7 +149,7 @@ function App() {
         if (!get('name')) throw Error('Enter a name.');
         return update({ name: get('name') });
       }
-      if (kind === 'import') return save(await loadCSV(f), true);
+      if (kind === 'import') return save({ ...(await loadCSV(f)), name: data.name }, true);
       const hours = f.getAll('time'),
         topic = get('topic');
       if (!hours.length) throw Error('Choose at least one available time.');
@@ -191,7 +195,7 @@ function App() {
           onChange={(e) => search(e.target.value)}
         />
       </label>
-      {page !== 'Schedule' && (
+      {editable && page !== 'Schedule' && (
         <button
           className="primary"
           onClick={() => open(page === 'Students' ? 'student' : 'mentor')}
@@ -234,6 +238,7 @@ function App() {
                 </td>
                 <td>
                   <button
+                    hidden={!editable}
                     aria-label={'Edit ' + s.name}
                     className="icon"
                     onClick={() => open('student', s)}
@@ -271,40 +276,60 @@ function App() {
               </button>
             ))}
           </div>
-          <div className="status">
-            {saved && <CloudCheck />}
-            {saved ? 'Saved locally' : 'Unsaved'}
+          <div className="status" title={'Signed in as @' + workspace.username}>
+            <CloudCheck />
+            {busy
+              ? 'Saving…'
+              : workspace.changed
+                ? 'New version'
+                : editable
+                  ? 'Saved'
+                  : 'View only'}
           </div>
-          {prev && (
+          {prev && editable && (
             <button
               className="icon"
-              title="Undo last edit"
+              disabled={busy}
               aria-label="Undo last edit"
-              onClick={() => {
-                setData(prev);
-                undo(null);
-                changePage('Schedule');
-              }}
+              title="Undo last edit"
+              onClick={() => save(prev, true, true)}
             >
               <Undo2 />
             </button>
           )}
-          <button
-            title="New drive or reset demo"
-            aria-label="New drive or reset demo"
-            className="icon"
-            onClick={() => open('reset')}
-          >
-            <RotateCcw />
+          <button className="picker" onClick={() => open('drives')}>
+            <FolderOpen />
+            My drives
           </button>
         </div>
       </nav>
       <main className="wrap">
+        {workspace.changed && (
+          <div className="notice" role="status">
+            This drive has changed. Reload before editing.{' '}
+            <button onClick={workspace.refresh}>
+              <RefreshCw />
+              Reload latest
+            </button>
+          </div>
+        )}
+        {workspace.old && (
+          <div className="notice">
+            A schedule from the previous version is still in this browser.
+            <button onClick={() => open('drives')}>Review import</button>
+          </div>
+        )}
+        {!dialog && problem && <p className="alert">{problem}</p>}
         <section className="title">
           <div>
             <div className="row">
               <h1>{data.name}</h1>
-              <button className="icon" aria-label="Rename drive" onClick={() => open('name')}>
+              <button
+                className="icon"
+                hidden={!editable}
+                aria-label="Rename drive"
+                onClick={() => open('name')}
+              >
                 <Pencil />
               </button>
             </div>
@@ -315,7 +340,13 @@ function App() {
             </div>
           </div>
           <div className="actions">
-            <button onClick={() => open('import')}>
+            {data.role === 'OWNER' && (
+              <button onClick={() => open('share')}>
+                <UsersRound />
+                Share
+              </button>
+            )}
+            <button hidden={!editable} onClick={() => open('import')}>
               <Upload />
               Import CSV
             </button>
@@ -325,12 +356,6 @@ function App() {
             </button>
           </div>
         </section>
-        {error && (
-          <div className="alert">
-            {error} <button onClick={retry}>Retry</button>
-          </div>
-        )}
-        {loading && <p role="status">Matching students…</p>}
         {plan && (
           <>
             <section className="summary">
@@ -455,6 +480,7 @@ function App() {
                                 <td key={m}>
                                   {s ? (
                                     <button
+                                      disabled={!editable}
                                       onClick={() => open('slot', s)}
                                       className={
                                         'card color' +
@@ -493,7 +519,9 @@ function App() {
                 ) : (
                   <div className="empty">
                     {q ? 'No matching sessions.' : 'Add mentor slots and students to start.'}{' '}
-                    <button onClick={() => open('mentor')}>Add slots</button>
+                    <button hidden={!editable} onClick={() => open('mentor')}>
+                      Add slots
+                    </button>
                   </div>
                 )
               ) : page === 'Mentors' ? (
@@ -508,6 +536,7 @@ function App() {
                             <button
                               className={!s.active ? 'off' : ''}
                               key={s.id}
+                              disabled={!editable}
                               onClick={() => open('slot', s)}
                             >
                               {s.topic} · {clock(s.time)}
@@ -515,7 +544,7 @@ function App() {
                             </button>
                           ))}
                         </div>
-                        <button onClick={() => open('confirmMentor', ms)}>
+                        <button hidden={!editable} onClick={() => open('confirmMentor', ms)}>
                           {ms.some((s) => s.active) ? 'Cancel all' : 'Restore all'}
                         </button>
                       </section>
@@ -582,8 +611,8 @@ function App() {
               {kind === 'import' ? (
                 <>
                   <p>
-                    Replace the current drive with two CSV files. Use 24-hour start times at
-                    half-hour intervals. Separate multiple times with a vertical bar.
+                    Replace this drive’s roster for everyone with two CSV files. Use 24-hour start
+                    times at half-hour intervals. Separate multiple times with a vertical bar.
                   </p>
                   {['students', 'slots'].map((k) => (
                     <label key={k}>
@@ -734,24 +763,9 @@ function App() {
               ))}
             </>
           )}
-          {kind === 'reset' && (
-            <>
-              <p>
-                Replace this drive on this device. Export the student and slot files first if you
-                want to keep a copy.
-              </p>
-              <button
-                className="full"
-                onClick={() =>
-                  save({ name: 'New interviews', sample: false, students: [], slots: [] }, true)
-                }
-              >
-                Start empty <Plus />
-              </button>
-              <button className="full" onClick={() => save(demo, true)}>
-                Restore sample drive <RotateCcw />
-              </button>
-            </>
+          {kind === 'drives' && <DrivePanel workspace={workspace} drive={data} />}
+          {kind === 'share' && data.role === 'OWNER' && (
+            <SharePanel workspace={workspace} drive={data} />
           )}
           {problem && (
             <p role="alert" className="alert">
@@ -763,4 +777,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById('root')).render(<App />);
+createRoot(document.getElementById('root')).render(
+  <Workspace>{(data, workspace) => <App data={data} workspace={workspace} />}</Workspace>,
+);

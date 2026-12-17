@@ -1,0 +1,147 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { api } from '../backend/api.mjs';
+import { database } from '../backend/database.mjs';
+import { demo } from '../src/data.js';
+
+test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'slotmatch-integration-'));
+  let db, server, base;
+  async function boot() {
+    db = await database({ folder });
+    server = api(db.prisma).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    base = 'http://127.0.0.1:' + server.address().port + '/api/';
+  }
+  async function shutdown() {
+    await new Promise((resolve) => server.close(resolve));
+    await db.close();
+  }
+  await boot();
+  t.after(async () => {
+    await shutdown();
+    await rm(folder, { recursive: true, force: true });
+  });
+  const password = randomUUID();
+  const client = () => {
+    let cookie = '';
+    return async (method, path, data, status = 200, origin = base.split('/api')[0]) => {
+      const r = await fetch(base + path, {
+        method,
+        headers: { cookie, origin, 'content-type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const json = await r.json();
+      assert.equal(r.status, status, path + ' ' + (json.error || ''));
+      if (r.headers.has('set-cookie') && path !== 'logout') {
+        const value = r.headers.get('set-cookie');
+        assert.match(value, /HttpOnly/);
+        assert.match(value, /SameSite=Strict/i);
+        cookie = value.split(';')[0];
+      }
+      return json;
+    };
+  };
+  const owner = client(),
+    peer = client(),
+    visitor = client();
+  let url, drive;
+  await t.test('session access, credentials and origin checks', async () => {
+    await visitor('POST', 'drives', demo, 401);
+    await visitor(
+      'POST',
+      'register',
+      { username: 'owner', password },
+      403,
+      'https://other.example',
+    );
+    await owner('POST', 'register', { username: 'Owner', password }, 201);
+    await peer('POST', 'register', { username: 'peer', password }, 201);
+    await visitor('POST', 'register', { username: 'owner', password }, 409);
+    await visitor('POST', 'login', { username: 'owner', password: randomUUID() }, 401);
+    const account = await db.prisma.user.findUnique({ where: { username: 'owner' } });
+    assert(!account.passwordHash.includes(password));
+    assert.equal((await owner('GET', 'session')).drives.length, 1);
+  });
+  await t.test('stores both server-generated plans, students, mentors and slots', async () => {
+    drive = await owner(
+      'POST',
+      'drives',
+      { ...demo, result: { greedy: { matches: [] } }, name: 'December drive' },
+      201,
+    );
+    url = 'drives/' + drive.id;
+    assert.equal(drive.result.optimized.matches.length, 19);
+    assert.equal(drive.result.greedy.matches.length, 15);
+    const where = { driveId: drive.id };
+    assert.equal(await db.prisma.assignment.count({ where }), 34);
+    assert.equal(await db.prisma.mentor.count({ where }), 4);
+    assert.equal(await db.prisma.student.count({ where }), 21);
+    assert.equal(await db.prisma.slot.count({ where }), 20);
+    assert.deepEqual(drive.students, demo.students);
+    assert.deepEqual(drive.slots, demo.slots);
+  });
+  await t.test('persists the exact snapshot and session across PostgreSQL restarts', async () => {
+    await shutdown();
+    await boot();
+    assert.deepEqual(await owner('GET', url), drive);
+    await peer('GET', url, undefined, 404);
+    await peer('PUT', url, drive, 403);
+  });
+  async function grant(role) {
+    drive = await owner('PUT', url + '/members', {
+      username: 'peer',
+      role,
+      version: drive.version,
+    });
+  }
+  await t.test('owner-controlled sharing and read-only access', async () => {
+    await grant('VIEWER');
+    assert.equal((await peer('GET', url)).role, 'VIEWER');
+    await peer('PUT', url, drive, 403);
+    await peer(
+      'PUT',
+      url + '/members',
+      { username: 'owner', role: 'VIEWER', version: drive.version },
+      403,
+    );
+    await grant('COORDINATOR');
+  });
+  await t.test('cancellation persists and outdated edits cannot overwrite it', async () => {
+    const change = {
+      ...drive,
+      slots: drive.slots.map((s) => ({ ...s, active: s.topic !== 'Web' })),
+    };
+    const saved = await peer('PUT', url, change);
+    assert.equal(saved.result.optimized.matches.length, 14);
+    await owner('PUT', url, drive, 409);
+    drive = await owner('GET', url);
+    assert.equal(drive.version, saved.version);
+    assert.equal(drive.result.optimized.waiting.length, 7);
+    await owner('PUT', url, { ...drive, students: [drive.students[0], drive.students[0]] }, 400);
+    assert.deepEqual(await owner('GET', url), drive);
+  });
+  await t.test('one successful write when two editors save concurrently', async () => {
+    const response = await Promise.allSettled([
+      peer('PUT', url, { ...drive, name: 'A' }),
+      owner('PUT', url, { ...drive, name: 'B' }),
+    ]);
+    assert.equal(response.filter((x) => x.status === 'fulfilled').length, 1);
+    assert.equal(response.find((x) => x.status === 'rejected').reason.actual, 409);
+    drive = await owner('GET', url);
+  });
+  await t.test('revocation, logout and sign-in from another client', async () => {
+    await grant('REMOVE');
+    await peer('GET', url, undefined, 404);
+    await peer('PUT', url, drive, 403);
+    await owner('POST', 'logout', {});
+    await owner('GET', url, undefined, 401);
+    await visitor('POST', 'login', { username: 'owner', password });
+    assert.deepEqual(await visitor('GET', url), drive);
+  });
+});
