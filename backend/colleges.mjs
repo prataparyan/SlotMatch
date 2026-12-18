@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { campuses, namedCampus } from '../src/collegeDirectory.js';
 import { requireInput as check } from '../runtime.mjs';
 import { httpError, prepareDrive, insertRoster } from './drives.mjs';
 import { clean, enrollmentId, nameKey } from './enrollment.mjs';
+import { applicationStatus, eligibility, slotTime } from '../src/placementFields.js';
 import {
   exampleRoster,
   exampleApplications,
@@ -38,7 +41,19 @@ function rows(input, convert) {
     return convert(row, id, line);
   });
 }
-function roster(input) {
+function checkSheet(input, code) {
+  check(Array.isArray(input) && input.length <= 2000, 'Use a sheet with up to 2,000 rows.');
+  if (!namedCampus(code) && !input.some((r) => r?.college_code !== undefined)) return;
+  for (const [i, row] of input.entries()) {
+    check(
+      enrollmentId(row?.college_code) === code,
+      'Row ' + (i + 2) + ' needs college_code ' + code + '. Use a separate file for each college.',
+    );
+  }
+}
+
+function roster(input, code) {
+  checkSheet(input, code);
   return rows(input, (row, id, line) => {
     const name = field(row.name, 'a student name in ' + line);
     const email = row.email === undefined ? undefined : clean(row.email) || null;
@@ -46,17 +61,14 @@ function roster(input) {
       !email || (email.length <= 254 && !email.includes('\0')),
       line + ' has an invalid email.',
     );
-    const flag = nameKey(row.eligible);
-    check(
-      ['yes', 'no', '1', '0', 'true', 'false', 'eligible', 'ineligible'].includes(flag),
-      line + ' needs Yes or No for eligible.',
-    );
+    const eligible = eligibility(nameKey(row.eligible));
+    check(eligible !== undefined, line + ' needs Yes or No for eligible.');
     return {
       id,
       name,
       nameKey: nameKey(name),
       email,
-      eligible: ['yes', '1', 'true', 'eligible'].includes(flag),
+      eligible,
     };
   });
 }
@@ -117,20 +129,9 @@ async function getCollege(tx, ownerId, id) {
   return { ...info, students, drives };
 }
 
-const statusMap = new Map([
-  ['applied', 'APPLIED'],
-  ['under review', 'APPLIED'],
-  ['shortlisted', 'SHORTLISTED'],
-  ['scheduled', 'SHORTLISTED'],
-  ['not shortlisted', 'REJECTED'],
-  ['rejected', 'REJECTED'],
-]);
-const slotTime = (value) => {
-  const time = clean(value);
-  return /^\d:\d\d$/.test(time) ? '0' + time : time;
-};
-
-async function placement(tx, ownerId, collegeId, input, records) {
+async function placement(tx, ownerId, { id: collegeId, code }, input, records) {
+  checkSheet(input.applications, code);
+  if (input.slots !== undefined) checkSheet(input.slots, code);
   const company = field(input.company, 'a company name');
   const nameKeyValue = nameKey(company);
   const name = field(input.name || company, 'a drive name');
@@ -156,7 +157,7 @@ async function placement(tx, ownerId, collegeId, input, records) {
       !clean(r.name) || nameKey(r.name) === nameKey(person.name),
       line + ' does not match the roster name for ' + id + '.',
     );
-    const status = statusMap.get(nameKey(r.status).replaceAll('_', ' ') || 'shortlisted');
+    const status = applicationStatus(nameKey(r.status));
     check(status, line + ' needs Applied, Shortlisted or Not shortlisted.');
     if (status === 'SHORTLISTED') {
       const topic = field(r.topic, 'an interview topic in ' + line, 35);
@@ -233,19 +234,21 @@ async function placement(tx, ownerId, collegeId, input, records) {
 // Serialize edits to a college's sheets. Concurrent claims update only the login field.
 async function lockCollege(tx, id, ownerId, version) {
   check(Number.isSafeInteger(version) && version > 0, 'College version required.');
-  const change = await tx.college.updateMany({
+  const [college] = await tx.college.updateManyAndReturn({
     where: { id, ownerId, version },
     data: { version: { increment: 1 } },
+    select: { id: true, code: true },
   });
-  if (!change.count) {
+  if (!college) {
     if (!(await tx.college.count({ where: { id, ownerId } }))) throw unavailable();
     throw stale();
   }
+  return college;
 }
 
 async function importRoster(tx, id, ownerId, input) {
-  await lockCollege(tx, id, ownerId, input.version);
-  const incoming = roster(input.rows);
+  const college = await lockCollege(tx, id, ownerId, input.version);
+  const incoming = roster(input.rows, college.code);
   const existing = await tx.enrollment.findMany({
     where: { collegeId: id },
     select: {
@@ -281,6 +284,14 @@ async function importRoster(tx, id, ownerId, input) {
   if (additions.length) await tx.enrollment.createMany({ data: additions });
 }
 
+export async function insertCollege(tx, ownerId, { code, name, rows }, drives) {
+  const records = roster(rows, code);
+  const college = await tx.college.create({ data: { ownerId, name, code } });
+  await tx.enrollment.createMany({ data: records.map((r) => ({ ...r, collegeId: college.id })) });
+  for (const input of drives) await placement(tx, ownerId, college, input, records);
+  return college.id;
+}
+
 export function installColleges(app, db) {
   app.get('/api/campuses', async (req, res) =>
     res.json(
@@ -294,6 +305,24 @@ export function installColleges(app, db) {
   app.get('/api/campuses/:id', async (req, res) =>
     res.json(await getCollege(db, req.user.id, req.params.id)),
   );
+  app.get('/api/campuses/:id/examples/:kind', async (req, res) => {
+    const college = await db.college.findFirst({
+      where: { id: req.params.id, ownerId: req.user.id },
+      select: { code: true },
+    });
+    const campus = namedCampus(college?.code);
+    if (!campus) throw unavailable();
+    const file =
+      req.params.kind === 'students'
+        ? 'Students.xlsx'
+        : req.params.kind === 'slots'
+          ? 'Slots.csv'
+          : null;
+    check(file, 'Choose students or slots.');
+    res.download(
+      fileURLToPath(new URL('../examples/colleges/' + campus.code + '-' + file, import.meta.url)),
+    );
+  });
   app.post('/api/campuses', async (req, res) => {
     const input = req.body || {},
       ownerId = req.user.id,
@@ -306,27 +335,24 @@ export function installColleges(app, db) {
       'Choose a college code with 2–24 letters, numbers, underscores or hyphens.',
     );
     const name = demo ? 'Demo College' : field(input.name, 'a college name', 80);
-    const records = roster(demo ? exampleRoster : input.rows);
+    check(
+      !namedCampus(code) && !campuses.some((c) => nameKey(c.name) === nameKey(name)),
+      'This college is managed separately. Select it from the college list.',
+    );
+    const drives = demo
+      ? [
+          { company: 'Company A', applications: exampleApplications, slots: exampleSlots },
+          { company: 'Company B', fixed: true, applications: exampleAllocations },
+        ]
+      : [];
     try {
       const college = await db.$transaction(async (tx) => {
-        const { id } = await tx.college.create({ data: { ownerId, name, code } });
-        await tx.enrollment.createMany({ data: records.map((r) => ({ ...r, collegeId: id })) });
-        if (demo) {
-          await placement(
-            tx,
-            ownerId,
-            id,
-            { company: 'Company A', applications: exampleApplications, slots: exampleSlots },
-            records,
-          );
-          await placement(
-            tx,
-            ownerId,
-            id,
-            { company: 'Company B', fixed: true, applications: exampleAllocations },
-            records,
-          );
-        }
+        const id = await insertCollege(
+          tx,
+          ownerId,
+          { name, code, rows: demo ? exampleRoster : input.rows },
+          drives,
+        );
         return getCollege(tx, ownerId, id);
       }, options);
       res.status(201).json(college);
@@ -351,12 +377,12 @@ export function installColleges(app, db) {
       input = req.body || {};
     res.json(
       await db.$transaction(async (tx) => {
-        await lockCollege(tx, id, owner, input.collegeVersion);
+        const college = await lockCollege(tx, id, owner, input.collegeVersion);
         const people = await tx.enrollment.findMany({
           where: { collegeId: id },
           select: { id: true, name: true, eligible: true },
         });
-        const driveId = await placement(tx, owner, id, input, people);
+        const driveId = await placement(tx, owner, college, input, people);
         return { driveId, college: await getCollege(tx, owner, id) };
       }, options),
     );

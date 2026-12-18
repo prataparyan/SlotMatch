@@ -32,12 +32,12 @@ import '@fontsource-variable/space-grotesk';
 import { useDialog, csv } from './utils.js';
 import { StudentLoginPanel } from './Student.jsx';
 import { Workspace, DrivePanel, SharePanel } from './Workspace.jsx';
-import { times, clock, initials, topics, loadCSV } from './data.js';
+import { times, clock, initials, topics, loadDriveSheets } from './data.js';
 import './style.css';
 
 import './workspace.css';
 import './campus.css';
-import { College } from './College.jsx';
+import { College, FileInput } from './College.jsx';
 const group = (a) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
 const pages = [
@@ -52,7 +52,7 @@ const titles = {
   mentor: 'Add mentor slots',
   slot: 'Interview slot',
   compare: 'Matching comparison',
-  import: 'Import a drive',
+  import: 'Import students and slots',
   drives: 'My drives',
   share: 'Manage access',
   name: 'Rename drive',
@@ -127,7 +127,8 @@ function App({ data, workspace }) {
     if (busy || !editable) return;
     working(true);
     try {
-      await workspace.save(next);
+      const changes = await next;
+      await workspace.save(changes);
       undo(isUndo ? null : data);
       close();
       search('');
@@ -149,6 +150,8 @@ function App({ data, workspace }) {
   };
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
+    fail('');
     const f = new FormData(e.target);
     const get = (k) => String(f.get(k) || '').trim();
     try {
@@ -156,7 +159,7 @@ function App({ data, workspace }) {
         if (!get('name')) throw Error('Enter a name.');
         return update({ name: get('name') });
       }
-      if (kind === 'import') return save({ ...(await loadCSV(f)), name: data.name }, true);
+      if (kind === 'import') return save(loadDriveSheets(f, data.name), true);
       const hours = f.getAll('time'),
         topic = get('topic');
       if (!hours.length) throw Error('Choose at least one available time.');
@@ -188,7 +191,13 @@ function App({ data, workspace }) {
     };
   });
   const exportCSV = (file, rows) => {
-    csv(file + '.csv', rows);
+    const code = data.company?.college.code;
+    if (code)
+      csv(
+        code + '-' + file + '.csv',
+        rows.map((row) => ({ college_code: code, ...row })),
+      );
+    else csv(file + '.csv', rows);
     close();
   };
   const toolbar = (
@@ -387,7 +396,7 @@ function App({ data, workspace }) {
                 )}
                 <button hidden={!editable || !!data.company} onClick={() => open('import')}>
                   <Upload />
-                  Import CSV
+                  Import Excel or CSV
                 </button>
                 <button className="primary" onClick={() => open('export')} disabled={!plan}>
                   <Download />
@@ -665,22 +674,47 @@ function App({ data, workspace }) {
             </>
           )}
           {['student', 'mentor', 'name', 'import'].includes(kind) && (
-            <form onSubmit={submit}>
+            <form onSubmit={submit} onChange={kind === 'import' ? () => fail('') : undefined}>
               {kind === 'import' ? (
                 <>
                   <p>
-                    Replace this drive’s roster for everyone with two CSV files. Use 24-hour start
-                    times at half-hour intervals. Separate multiple times with a vertical bar.
+                    Choose two Excel (.xlsx) or CSV files, up to 1 MB each. Importing replaces this
+                    drive’s students and interview slots for everyone.
                   </p>
-                  {['students', 'slots'].map((k) => (
-                    <label key={k}>
-                      {k === 'students' ? 'Students' : 'Mentor slots'}{' '}
-                      <a href={'/' + k + '.csv'} download>
-                        Download example
+                  <FileInput
+                    name="students"
+                    label="Students"
+                    info="Include student_id or enrollment_id, topic and available_times (e.g. 09:00|09:30)."
+                  >
+                    <span className="row">
+                      Samples
+                      <a href="/Students.xlsx" download>
+                        Excel
                       </a>
-                      <input required type="file" name={k} accept=".csv" />
-                    </label>
-                  ))}
+                      <a href="/students.csv" download>
+                        CSV
+                      </a>
+                    </span>
+                  </FileInput>
+                  <FileInput
+                    name="slots"
+                    label="Interview slots"
+                    info="Include slot_id, mentor_id, topic and start_time. Use one row per slot."
+                  >
+                    <span className="row">
+                      Samples
+                      <a href="/Interviewers.xlsx" download>
+                        Excel
+                      </a>
+                      <a href="/slots.csv" download>
+                        CSV
+                      </a>
+                    </span>
+                  </FileInput>
+                  <p>
+                    Only eligible, shortlisted students are scheduled. Use <strong>College</strong>{' '}
+                    to save email addresses and link student accounts.
+                  </p>
                 </>
               ) : (
                 <>

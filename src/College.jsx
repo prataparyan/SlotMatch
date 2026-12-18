@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { readSheet } from './sheets.js';
+import { namedCampus } from './collegeDirectory.js';
 import { csv } from './utils.js';
 import { Status, dayLabel } from './CampusStudent.jsx';
 import { clock } from './data.js';
@@ -25,15 +26,17 @@ import {
   exampleAllocations,
 } from './campusExample.js';
 
-function FileInput({ name, label, example, info }) {
+export function FileInput({ name, label, example, info, children }) {
   return (
     <div className="sheetInput">
       <div className="sheetLabel">
         <label htmlFor={name}>{label}</label>
-        <button type="button" className="textAction" onClick={() => csv(name + '.csv', example)}>
-          <Download />
-          Sample CSV
-        </button>
+        {children ?? (
+          <button type="button" className="textAction" onClick={() => csv(name + '.csv', example)}>
+            <Download />
+            Sample CSV
+          </button>
+        )}
       </div>
       <input id={name} name={name} type="file" required accept=".csv,.xlsx" />
       <small>{info}</small>
@@ -45,6 +48,38 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
   const create = mode === 'new',
     company = mode === 'company';
   const [fixed, setFixed] = useState(drive?.fixed || false);
+  const campus = !create && namedCampus(college?.code);
+  function sample(kind) {
+    if (!campus) return;
+    if (kind === 'fixed')
+      return (
+        <button
+          className="textAction"
+          type="button"
+          onClick={() =>
+            csv(campus.code + '-allocations.csv', [
+              {
+                college_code: campus.code,
+                enrollment_id: '',
+                name: '',
+                status: 'Shortlisted',
+                mentor_id: '',
+                topic: '',
+                start_time: '',
+              },
+            ])
+          }
+        >
+          <Download />
+          CSV template
+        </button>
+      );
+    return (
+      <a href={'/api/campuses/' + college.id + '/examples/' + kind} download>
+        {kind === 'students' ? 'Sample Excel' : 'Sample CSV'}
+      </a>
+    );
+  }
   return (
     <section className="importBox">
       {!!college && (
@@ -108,6 +143,12 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
             </label>
           </div>
         )}
+        {campus && (
+          <div className="campusFileNote">
+            Use one worksheet per file. Every row must have <strong>college_code</strong> set to{' '}
+            <strong>{campus.code}</strong>.
+          </div>
+        )}
         {company ? (
           <>
             <div className="pairFields">
@@ -157,6 +198,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
               name="applications"
               label={fixed ? 'Applications and allocations' : 'Applications and shortlist'}
               example={fixed ? exampleAllocations : exampleApplications}
+              children={sample(fixed ? 'fixed' : 'students')}
               info={
                 fixed
                   ? 'Include enrollment_id, status, topic, mentor_id and start_time. Each assigned pair stays together.'
@@ -168,6 +210,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
                 name="slots"
                 label="Interview slots"
                 example={exampleSlots}
+                children={sample('slots')}
                 info="Include slot_id, mentor_id, topic and start_time. Use half-hour slots like 09:30."
               />
             )}
@@ -188,6 +231,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
               name="roster"
               label="Student roster"
               example={exampleRoster}
+              children={sample('students')}
               info="Include enrollment_id, name, eligible (Yes or No) and optional email. Store IDs as text to keep leading zeroes."
             />
             {create ? (
@@ -275,8 +319,11 @@ export function College({ workspace, initial }) {
   function save(form, fixed) {
     run(async () => {
       const get = (k) => String(form.get(k) || '').trim();
+      const scoped = mode !== 'new' && !!namedCampus(college?.code);
+      const read = (key, headers) =>
+        readSheet(form.get(key), scoped ? ['college_code', ...headers] : headers, scoped);
       if (mode === 'new' || mode === 'roster') {
-        const rows = await readSheet(form.get('roster'), ['enrollment_id', 'name', 'eligible']);
+        const rows = await read('roster', ['enrollment_id', 'name', 'eligible']);
         if (mode === 'new')
           show(
             await workspace.campus('campuses', 'POST', {
@@ -294,10 +341,10 @@ export function College({ workspace, initial }) {
             driveId,
           );
       } else {
-        const applications = await readSheet(form.get('applications'), ['enrollment_id']);
+        const applications = await read('applications', ['enrollment_id']);
         const slots = fixed
           ? []
-          : await readSheet(form.get('slots'), ['slot_id', 'mentor_id', 'topic', 'start_time']);
+          : await read('slots', ['slot_id', 'mentor_id', 'topic', 'start_time']);
         const data = await workspace.campus('campuses/' + college.id + '/placements', 'POST', {
           company: get('company'),
           name: get('name'),
@@ -502,6 +549,7 @@ export function College({ workspace, initial }) {
                 csv(
                   college.code + '-roster.csv',
                   matches.map((s) => ({
+                    college_code: college.code,
                     enrollment_id: s.id,
                     name: s.name,
                     email: s.email || '',

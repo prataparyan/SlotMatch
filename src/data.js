@@ -1,4 +1,5 @@
-import { parseCSV } from './utils.js';
+import { readSheet } from './sheets.js';
+import { applicationStatus, eligibility, slotTime } from './placementFields.js';
 
 export const times = Array.from(
   { length: 48 },
@@ -44,27 +45,42 @@ export const demo = {
     })),
   ),
 };
-export async function loadCSV(form) {
-  const a = await parseCSV(form.get('students'), ['student_id', 'topic', 'available_times'], 2000);
-  const b = await parseCSV(
-    form.get('slots'),
-    ['slot_id', 'mentor_id', 'topic', 'start_time'],
-    2000,
-  );
+export async function loadDriveSheets(form, name) {
+  const rows = await readSheet(form.get('students'), ['topic', 'available_times']);
+  if (rows.some((row) => row.college_code))
+    throw Error('Import this college sheet under College → Update roster or Add company.');
+  const students = [];
+  for (const [i, row] of rows.entries()) {
+    const line = 'Students row ' + (i + 2);
+    const id = row.student_id || row.enrollment_id;
+    if (!id) throw Error(line + ' needs a student_id or enrollment_id.');
+    if (row.student_id && row.enrollment_id && row.student_id !== row.enrollment_id)
+      throw Error(line + ' has conflicting student_id and enrollment_id values.');
+    if (row.eligible !== undefined) {
+      const eligible = eligibility(row.eligible.toLowerCase());
+      if (eligible === undefined) throw Error(line + ' needs Yes or No for eligible.');
+      if (!eligible) continue;
+    }
+    const status = applicationStatus(row.status?.toLowerCase() || '');
+    if (!status) throw Error(line + ' needs Applied, Shortlisted or Not shortlisted.');
+    if (status !== 'SHORTLISTED') continue;
+    const times = [...new Set(row.available_times.split('|').map(slotTime).filter(Boolean))];
+    if (!times.length) throw Error(line + ' needs at least one available start time.');
+    students.push({ id, name: row.name || 'Student ' + id, topic: row.topic, times });
+  }
+  if (!students.length) throw Error('No eligible, shortlisted students to import.');
+  const slots = await readSheet(form.get('slots'), ['slot_id', 'mentor_id', 'topic', 'start_time']);
+  if (slots.some((row) => row.college_code))
+    throw Error('Import these slots from the matching college’s company drive.');
   return {
     sample: false,
-    name: 'Imported interviews',
-    students: a.map((s) => ({
-      id: s.student_id,
-      name: s.name || 'Student ' + s.student_id,
-      topic: s.topic,
-      times: [...new Set(s.available_times.split('|').map((x) => x.trim()))],
-    })),
-    slots: b.map((s) => ({
+    name,
+    students,
+    slots: slots.map((s) => ({
       id: s.slot_id,
       mentor: s.mentor_id,
       topic: s.topic,
-      time: s.start_time,
+      time: slotTime(s.start_time),
       active: !['0', 'no', 'false'].includes(s.active?.toLowerCase()),
     })),
   };

@@ -42,6 +42,18 @@ Restart after editing C++ or server files. The server binds to loopback by defau
 
 ![College placements and roster](docs/college.png)
 
+### Three independent demo colleges
+
+Student registration uses college rosters. Importing a standalone timetable does not create a college. To install the three examples on a new demo database, create an organizer account, stop the local server, then run `npm run setup:colleges -- your_username` and `npm start`. Use your existing organizer username. Setup adds missing campuses in one transaction and preserves existing rosters and claimed accounts.
+
+| College | College code | Demo student | Enrollment ID |
+| --- | --- | --- | --- |
+| Jaypee Institute of Information Technology, Noida | JIIT-NOIDA | Aryan Singh | 20 |
+| JUIT Solan | JUIT-SOLAN | Aditi Verma | 120 |
+| JUIT Guna | JUIT-GUNA | Naman Joshi | 220 |
+
+Each [example workbook](examples/colleges) belongs to one campus and has a separate interview slot file. Under **College**, switch to the intended campus before choosing **Update roster** or **Add company**. Use the campus-specific download beside each file picker. Each file must contain one worksheet and a matching `college_code` on every row, including application and slot rows. Wrong or mixed codes reject the entire upload. Eligibility, student accounts, employers and schedules stay scoped to the selected college. The setup uses synthetic data and email verification remains off.
+
 ### Import your own sheets
 
 **College → Add a college** accepts a CSV or the first worksheet in an XLSX file. Each upload supports up to 2,000 rows and 1 MB per file. Download examples next to each file chooser. Use one record per enrollment ID, text cells for IDs with leading zeroes, and half-hour times such as `09:00` and `09:30`.
@@ -79,7 +91,7 @@ College drives use student self-registration. On a standalone drive, as the owne
 
 Students use the usual sign-in page. They see only their own topic, mentor and 30-minute session in the optimized schedule, or their waitlist status. Schedule changes appear on focus and every 15 seconds while the page is visible. The greedy comparison is for organizers only.
 
-Each student login is tied to one drive and roster entry. Rematching keeps it active. Removing the entry or changing its ID or name revokes the login, including during CSV replacement. Issue a fresh login after a name correction.
+Each student login is tied to one drive and roster entry. Rematching keeps it active. Removing the entry or changing its ID or name revokes the login, including during a spreadsheet import. Issue a fresh login after a name correction.
 
 ### Using an existing PostgreSQL database
 
@@ -90,15 +102,17 @@ Production mode (`NODE_ENV=production`) requires `DATABASE_URL`. For an HTTPS re
 ## A 90-second walkthrough
 
 1. The sample has 21 students, 20 slots and 50 eligible pairs. Click **Optimized** and select **Greedy**. First-fit schedules 15 students. Hopcroft–Karp schedules 19.
-2. Open **Import CSV**, download both examples and import them unchanged. First-fit schedules 6 of 8 students. Maximum matching schedules 8.
+2. Open **Import Excel or CSV**, download both CSV examples and import them unchanged. First-fit schedules 6 of 8 students. Maximum matching schedules 8.
 3. Go to **Mentors** and cancel all of M1's sessions. Five students can still get interviews. Open **Waitlist** and inspect the reasons. Undo the cancellation.
 4. Add a student, edit availability, then export the timetable. Start a blank drive from **My drives**.
 
 ## Input and output
 
-- [students.csv](public/students.csv) requires student_id, topic and available_times. The optional name column replaces the generated display name. Separate times with a vertical bar, for example `09:00|09:30|10:00`.
+For a standalone timetable, choose **Schedule → Import Excel or CSV**. Select [Students.xlsx](public/Students.xlsx) under **Students** and [Interviewers.xlsx](public/Interviewers.xlsx) under **Interview slots**. The examples schedule four of five students. Each picker accepts CSV or the first worksheet of an XLSX file. Importing replaces the current drive’s students and slots. Use **College** to store email addresses and link accounts to a college roster.
+
+- [students.csv](public/students.csv) requires `student_id` or `enrollment_id`, plus `topic` and `available_times`. The optional name column replaces the generated display name. Separate times with a vertical bar, for example `09:00|09:30|10:00`. If provided, `eligible` and `status` limit the import to eligible, shortlisted students. A missing eligibility column means everyone is eligible. A missing or blank status means Shortlisted.
 - [slots.csv](public/slots.csv) requires slot_id, mentor_id, topic and start_time. The optional active column accepts false, no or 0 for suspended slots. Each mentor has a unique start time. Use HH:00 or HH:30 on one local day.
-- IDs must be unique within each file. Topic comparisons ignore capitalization and outer whitespace. The inputs are limited to 2,000 students, 2,000 slots, 500,000 eligible pairs, 1 MB per CSV file and 2 MB per JSON request.
+- IDs must be unique within each file. Topic comparisons ignore capitalization and outer whitespace. The inputs are limited to 2,000 students, 2,000 slots, 500,000 eligible pairs, 1 MB per file and 2 MB per JSON request.
 - Schedule export includes all students with an assignment or a waitlist reason. Export students and slots separately for re-import.
 
 ## Why matching works

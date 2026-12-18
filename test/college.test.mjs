@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { database } from '../backend/database.mjs';
 import { api } from '../backend/api.mjs';
+import { setupColleges } from '../backend/collegeSetup.mjs';
+import { campuses } from '../src/collegeDirectory.js';
 import { exampleAllocations, exampleRoster } from '../src/campusExample.js';
 
 test('College registration and placements', { timeout: 90000 }, async (t) => {
@@ -217,4 +219,78 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
     });
     assert((await applicant('session')).student.placements.every((p) => p.status === 'INELIGIBLE'));
   });
+  await t.test(
+    'Provision three independent college rosters without overwriting existing records',
+    async () => {
+      assert.deepEqual(
+        await setupColleges(db.prisma, 'placement_admin'),
+        campuses.map((c) => c.code),
+      );
+      assert.deepEqual(await setupColleges(db.prisma, 'placement_admin'), []);
+      await assert.rejects(setupColleges(db.prisma, 'other_admin'), /assigned elsewhere/);
+      const list = await owner('campuses');
+      const directory = await student('colleges');
+      const seen = new Set();
+      for (const c of campuses) {
+        assert.deepEqual(
+          directory.find((x) => x.code === c.code),
+          c,
+        );
+        const id = list.find((x) => x.code === c.code).id;
+        const branch = await owner('campuses/' + id);
+        assert.equal(branch.students.length, 5);
+        assert.equal(branch.drives.length, 1);
+        for (const s of branch.students) {
+          assert(!seen.has(s.email));
+          seen.add(s.email);
+        }
+        await other('campuses/' + id, undefined, 403);
+        await other('campuses/' + id + '/examples/students', undefined, 403);
+      }
+      const [noida, solan] = campuses.map((c) => list.find((x) => x.code === c.code));
+      const endpoint = 'campuses/' + noida.id;
+      const original = await owner(endpoint);
+      const valid = {
+        college_code: noida.code,
+        enrollment_id: '600',
+        name: 'New Student',
+        eligible: 'Yes',
+      };
+      for (const code of [undefined, solan.code]) {
+        const wrong = { ...valid, enrollment_id: '601', college_code: code };
+        await owner(endpoint + '/roster', { version: 1, rows: [valid, wrong] }, 400, 'PUT');
+      }
+      const app = {
+        college_code: noida.code,
+        enrollment_id: '20',
+        topic: 'DSA',
+        available_times: '09:00',
+      };
+      const payload = { collegeVersion: 1, company: 'Test', applications: [app], slots: [] };
+      await owner(
+        endpoint + '/placements',
+        { ...payload, applications: [{ ...app, college_code: solan.code }] },
+        400,
+      );
+      await owner(
+        endpoint + '/placements',
+        {
+          ...payload,
+          slots: [
+            {
+              college_code: solan.code,
+              mentor_id: 'Other',
+              slot_id: '1',
+              topic: 'DSA',
+              start_time: '09:00',
+            },
+          ],
+        },
+        400,
+      );
+      assert.deepEqual(await owner(endpoint), original);
+      await owner(endpoint + '/roster', { version: 1, rows: [valid] }, 200, 'PUT');
+      assert.equal((await owner('campuses/' + solan.id)).students.length, 5);
+    },
+  );
 });

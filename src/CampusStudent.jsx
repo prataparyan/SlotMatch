@@ -9,6 +9,7 @@ import {
   Clock3,
 } from 'lucide-react';
 import { api } from './utils.js';
+import { namedCampus } from './collegeDirectory.js';
 import { clock, times } from './data.js';
 
 export const statusNames = {
@@ -49,13 +50,21 @@ export function StudentAccess({ connect, initial, back }) {
     setStep(s);
     setError('');
   };
-  useEffect(() => {
+  function loadColleges() {
+    setError('');
+    setColleges(null);
     api('colleges')
       .then((list) => {
         setColleges(list);
         if (list.length === 1) change('college', list[0].code);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        setColleges([]);
+        setError(e.message);
+      });
+  }
+  useEffect(() => {
+    loadColleges();
   }, []);
   async function submit(e) {
     e.preventDefault();
@@ -117,7 +126,7 @@ export function StudentAccess({ connect, initial, back }) {
               <option value="">{colleges ? 'Select your college' : 'Loading…'}</option>
               {colleges?.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {c.name} · {c.code}
+                  {namedCampus(c.code) ? c.name : c.name + ' · ' + c.code}
                 </option>
               ))}
             </select>
@@ -134,7 +143,14 @@ export function StudentAccess({ connect, initial, back }) {
           </div>
         )}
         {colleges?.length === 0 && (
-          <p>No college roster yet. Ask your coordinator to import one first.</p>
+          <div>
+            {!error && (
+              <p>No colleges are set up yet. Ask the placement team to add your college.</p>
+            )}
+            <button type="button" className="textAction" onClick={loadColleges}>
+              Refresh colleges
+            </button>
+          </div>
         )}
         {verify && (
           <>
@@ -220,7 +236,7 @@ export function StudentAccess({ connect, initial, back }) {
             {error}
           </p>
         )}
-        <button className="primary" disabled={busy || !colleges?.length}>
+        <button className="primary" disabled={busy || !match}>
           {busy
             ? 'Please wait…'
             : login

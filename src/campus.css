@@ -45,6 +45,8 @@
 }
 .campusAccess select {
   width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
   display: block;
   margin-top: 7px;
   font-size: 14px;
@@ -287,6 +289,15 @@
 }
 .sheetInput {
   padding-top: 12px;
+}
+.campusFileNote {
+  background: #f1f0ff;
+  color: #443aa0;
+  font-size: 13px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  line-height: 1.55;
+  margin-bottom: 10px;
 }
 .sheetInput label {
   margin: 0;

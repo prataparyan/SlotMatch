@@ -11,6 +11,7 @@
     "build": "npm run generate && npm run compile && vite build",
     "start": "npm run build && node server.mjs",
     "serve": "node server.mjs",
+    "setup:colleges": "node scripts/setup-colleges.mjs",
     "test": "npm run generate && npm run compile && node --test test/*.test.mjs",
     "dev": "npm run generate && npm run compile && node server.mjs --dev",
     "benchmark": "npm run compile && node scripts/benchmark.mjs",
