@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   CalendarDays,
+  GraduationCap,
   KeyRound,
   Users,
   UserRoundCheck,
@@ -35,12 +36,15 @@ import { times, clock, initials, topics, loadCSV } from './data.js';
 import './style.css';
 
 import './workspace.css';
+import './campus.css';
+import { College } from './College.jsx';
 const group = (a) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
 const pages = [
   ['Schedule', CalendarDays],
   ['Students', Users],
   ['Mentors', UserRoundCheck],
+  ['College', GraduationCap],
 ];
 const titles = {
   student: 'Student availability',
@@ -70,7 +74,7 @@ function Dialog({ close, title, children }) {
   );
 }
 function App({ data, workspace }) {
-  const editable = data.role !== 'VIEWER';
+  const editable = data.role !== 'VIEWER' && !data.fixed;
   const [page, go] = useState('Schedule'),
     [q, search] = useState(''),
     [mode, choose] = useState('optimized'),
@@ -198,7 +202,7 @@ function App({ data, workspace }) {
           onChange={(e) => search(e.target.value)}
         />
       </label>
-      {editable && page !== 'Schedule' && (
+      {editable && page !== 'Schedule' && !(data.company && page === 'Students') && (
         <button
           className="primary"
           onClick={() => open(page === 'Students' ? 'student' : 'mentor')}
@@ -241,7 +245,7 @@ function App({ data, workspace }) {
                 </td>
                 <td>
                   <div className="row">
-                    {data.role === 'OWNER' && (
+                    {!data.company && data.role === 'OWNER' && (
                       <button
                         className={s.login ? 'icon hasLogin' : 'icon'}
                         aria-label={'Student login for ' + s.name}
@@ -319,265 +323,301 @@ function App({ data, workspace }) {
         </div>
       </nav>
       <main className="wrap">
-        {workspace.changed && (
-          <div className="notice" role="status">
-            This drive has changed. Reload before editing.{' '}
-            <button onClick={workspace.refresh}>
-              <RefreshCw />
-              Reload latest
-            </button>
-          </div>
-        )}
-        {workspace.old && (
-          <div className="notice">
-            A schedule from the previous version is still in this browser.
-            <button onClick={() => open('drives')}>Review import</button>
-          </div>
-        )}
-        {!dialog && problem && <p className="alert">{problem}</p>}
-        <section className="title">
-          <div>
-            <div className="row">
-              <h1>{data.name}</h1>
-              <button
-                className="icon"
-                hidden={!editable}
-                aria-label="Rename drive"
-                onClick={() => open('name')}
-              >
-                <Pencil />
-              </button>
-            </div>
-            <div className="meta">
-              {data.sample && <span className="demo">Sample drive</span>}
-              <Clock3 />
-              30 min sessions <span>·</span> {students.length} students
-            </div>
-          </div>
-          <div className="actions">
-            {data.role === 'OWNER' && (
-              <button onClick={() => open('share')}>
-                <UsersRound />
-                Share
-              </button>
-            )}
-            <button hidden={!editable} onClick={() => open('import')}>
-              <Upload />
-              Import CSV
-            </button>
-            <button className="primary" onClick={() => open('export')} disabled={!plan}>
-              <Download />
-              Export
-            </button>
-          </div>
-        </section>
-        {plan && (
+        {page === 'College' ? (
+          <College
+            workspace={workspace}
+            initial={data.company && data.role === 'OWNER' ? data : null}
+          />
+        ) : (
           <>
-            <section className="summary">
-              <div className="coverage">
-                <div>
-                  <span>Scheduled students</span>
-                  <b>
-                    {count} <i>/ {students.length}</i>
-                  </b>
+            {workspace.changed && (
+              <div className="notice" role="status">
+                This drive has changed. Reload before editing.{' '}
+                <button onClick={workspace.refresh}>
+                  <RefreshCw />
+                  Reload latest
+                </button>
+              </div>
+            )}
+            {workspace.old && (
+              <div className="notice">
+                A schedule from the previous version is still in this browser.
+                <button onClick={() => open('drives')}>Review import</button>
+              </div>
+            )}
+            {!dialog && problem && <p className="alert">{problem}</p>}
+            <section className="title">
+              <div>
+                <div className="row">
+                  <h1>{data.name}</h1>
+                  <button
+                    className="icon"
+                    hidden={!editable}
+                    aria-label="Rename drive"
+                    onClick={() => open('name')}
+                  >
+                    <Pencil />
+                  </button>
                 </div>
-                <div className="ring" style={{ '--percent': pct + '%' }}>
-                  <strong>{pct}%</strong>
+                <div className="meta">
+                  {data.company && (
+                    <span className="demo">
+                      {data.company.name} · {data.company.college.code}
+                      {data.interviewDate ? ' · ' + data.interviewDate : ''}
+                    </span>
+                  )}
+                  {data.sample && <span className="demo">Sample drive</span>}
+                  <Clock3 />
+                  30 min sessions <span>·</span> {students.length}{' '}
+                  {students.length === 1 ? 'student' : 'students'}
                 </div>
               </div>
-              <button
-                className="stat"
-                onClick={() => {
-                  changePage('Schedule');
-                  wait(true);
-                }}
-              >
-                <span className="tile amber">
-                  <Clock3 />
-                </span>
-                <span>
-                  Waitlisted<b>{plan.waiting.length}</b>
-                </span>
-              </button>
-              <button className="stat" onClick={() => changePage('Mentors')}>
-                <span className="tile blue">
-                  <UserRoundCheck />
-                </span>
-                <span>
-                  Active mentors
-                  <b>{group(slots.filter((s) => s.active).map((s) => s.mentor)).length}</b>
-                </span>
-              </button>
-              <button className="stat match" onClick={() => open('compare')}>
-                <span className="tile green">
-                  <ChartNoAxesColumn />
-                </span>
-                <span>
-                  Gain over greedy
-                  <b>
-                    +{gain} <i>students</i>
-                  </b>
-                </span>
-                <ArrowUpRight />
-              </button>
-            </section>
-            <section className="panel">
-              <header className="tools">
-                {page === 'Schedule' ? (
-                  <div className="tabs">
-                    <button className={!waiting ? 'selected' : ''} onClick={() => wait(false)}>
-                      <CalendarDays />
-                      Timetable
-                    </button>
-                    <button className={waiting ? 'selected' : ''} onClick={() => wait(true)}>
-                      Waitlist <em>{plan.waiting.length}</em>
-                    </button>
-                  </div>
-                ) : (
-                  <h2>
-                    {page} <em>{page === 'Mentors' ? mentors.length : students.length}</em>
-                  </h2>
-                )}
-                {toolbar}
-                {page === 'Schedule' && (
-                  <button className="compare" onClick={() => open('compare')}>
-                    <ArrowLeftRight />
-                    {mode === 'optimized' ? 'Optimized' : 'Greedy'}
+              <div className="actions">
+                {data.role === 'OWNER' && (
+                  <button onClick={() => open('share')}>
+                    <UsersRound />
+                    Share
                   </button>
                 )}
-              </header>
-              {page === 'Schedule' && !waiting ? (
-                visible.length ? (
-                  <div className="hscroll">
-                    <table className="grid">
-                      <thead>
-                        <tr>
-                          <th>
-                            <div className="row">
-                              <Clock3 />
-                              Time
-                            </div>
-                          </th>
-                          {visible.map((m) => {
-                            const i = mentors.indexOf(m);
-                            return (
-                              <th key={m}>
-                                <button
-                                  className={'mentor color' + (i % 5)}
-                                  onClick={() => {
-                                    changePage('Mentors');
-                                    search(m);
-                                  }}
-                                >
-                                  <span className="avatar">{initials(m)}</span>
-                                  <div>
-                                    {m}
-                                    <small>
-                                      {group(
-                                        slots.filter((s) => s.mentor === m).map((s) => s.topic),
-                                      ).join(' · ')}
-                                    </small>
-                                  </div>
-                                </button>
-                              </th>
-                            );
-                          })}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {hours.map((t) => (
-                          <tr key={t}>
-                            <td>{clock(t)}</td>
-                            {visible.map((m) => {
-                              const s = columns.get(m + '|' + t),
-                                student = bySlot.get(s?.id);
-                              return (
-                                <td key={m}>
-                                  {s ? (
-                                    <button
-                                      disabled={!editable}
-                                      onClick={() => open('slot', s)}
-                                      className={
-                                        'card color' +
-                                        (mentors.indexOf(m) % 5) +
-                                        (!s.active ? ' off' : !student ? ' free' : '')
-                                      }
-                                    >
-                                      {student ? (
-                                        <>
-                                          <strong>{student.name}</strong>
-                                          <small>{student.id}</small>
-                                        </>
-                                      ) : s.active ? (
-                                        <>
-                                          <Plus />
-                                          Open slot
-                                        </>
-                                      ) : (
-                                        <>
-                                          <CalendarOff />
-                                          Cancelled
-                                        </>
-                                      )}
-                                    </button>
-                                  ) : (
-                                    <span className="dash">—</span>
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="empty">
-                    {q ? 'No matching sessions.' : 'Add mentor slots and students to start.'}{' '}
-                    <button hidden={!editable} onClick={() => open('mentor')}>
-                      Add slots
-                    </button>
-                  </div>
-                )
-              ) : page === 'Mentors' ? (
-                <div className="mentors">
-                  {visible.map((m) => {
-                    const ms = slots.filter((s) => s.mentor === m);
-                    return (
-                      <section key={m}>
-                        <h3>{m}</h3>
-                        <div className="chips">
-                          {ms.map((s) => (
-                            <button
-                              className={!s.active ? 'off' : ''}
-                              key={s.id}
-                              disabled={!editable}
-                              onClick={() => open('slot', s)}
-                            >
-                              {s.topic} · {clock(s.time)}
-                              {!s.active ? ' (off)' : ''}
-                            </button>
-                          ))}
-                        </div>
-                        <button hidden={!editable} onClick={() => open('confirmMentor', ms)}>
-                          {ms.some((s) => s.active) ? 'Cancel all' : 'Restore all'}
-                        </button>
-                      </section>
-                    );
-                  })}
-                  {!visible.length && <div className="empty">No mentors here yet.</div>}
-                </div>
-              ) : (
-                list
-              )}
+                {data.company && data.role === 'OWNER' && (
+                  <button onClick={() => changePage('College')}>
+                    <GraduationCap />
+                    Manage shortlist
+                  </button>
+                )}
+                <button hidden={!editable || !!data.company} onClick={() => open('import')}>
+                  <Upload />
+                  Import CSV
+                </button>
+                <button className="primary" onClick={() => open('export')} disabled={!plan}>
+                  <Download />
+                  Export
+                </button>
+              </div>
             </section>
-            <footer>
-              {mode === 'optimized' ? 'Hopcroft–Karp' : 'First-fit greedy'} · {result.edges}{' '}
-              eligible pairs{' '}
-              <button onClick={() => open('compare')}>
-                Compare algorithms <ArrowRight />
-              </button>
-            </footer>
+            {data.fixed && (
+              <div className="notice">
+                Interview times and mentors come from the company sheet. The college owner can
+                replace it from College.
+              </div>
+            )}
+            {plan && (
+              <>
+                <section className="summary">
+                  <div className="coverage">
+                    <div>
+                      <span>Scheduled students</span>
+                      <b>
+                        {count} <i>/ {students.length}</i>
+                      </b>
+                    </div>
+                    <div className="ring" style={{ '--percent': pct + '%' }}>
+                      <strong>{pct}%</strong>
+                    </div>
+                  </div>
+                  <button
+                    className="stat"
+                    onClick={() => {
+                      changePage('Schedule');
+                      wait(true);
+                    }}
+                  >
+                    <span className="tile amber">
+                      <Clock3 />
+                    </span>
+                    <span>
+                      Waitlisted<b>{plan.waiting.length}</b>
+                    </span>
+                  </button>
+                  <button className="stat" onClick={() => changePage('Mentors')}>
+                    <span className="tile blue">
+                      <UserRoundCheck />
+                    </span>
+                    <span>
+                      Active mentors
+                      <b>{group(slots.filter((s) => s.active).map((s) => s.mentor)).length}</b>
+                    </span>
+                  </button>
+                  <button
+                    className="stat match"
+                    hidden={data.fixed}
+                    onClick={() => open('compare')}
+                  >
+                    <span className="tile green">
+                      <ChartNoAxesColumn />
+                    </span>
+                    <span>
+                      Gain over greedy
+                      <b>
+                        +{gain} <i>students</i>
+                      </b>
+                    </span>
+                    <ArrowUpRight />
+                  </button>
+                </section>
+                <section className="panel">
+                  <header className="tools">
+                    {page === 'Schedule' ? (
+                      <div className="tabs">
+                        <button className={!waiting ? 'selected' : ''} onClick={() => wait(false)}>
+                          <CalendarDays />
+                          Timetable
+                        </button>
+                        <button className={waiting ? 'selected' : ''} onClick={() => wait(true)}>
+                          Waitlist <em>{plan.waiting.length}</em>
+                        </button>
+                      </div>
+                    ) : (
+                      <h2>
+                        {page} <em>{page === 'Mentors' ? mentors.length : students.length}</em>
+                      </h2>
+                    )}
+                    {toolbar}
+                    {page === 'Schedule' && (
+                      <button
+                        className="compare"
+                        hidden={data.fixed}
+                        onClick={() => open('compare')}
+                      >
+                        <ArrowLeftRight />
+                        {mode === 'optimized' ? 'Optimized' : 'Greedy'}
+                      </button>
+                    )}
+                  </header>
+                  {page === 'Schedule' && !waiting ? (
+                    visible.length ? (
+                      <div className="hscroll">
+                        <table className="grid">
+                          <thead>
+                            <tr>
+                              <th>
+                                <div className="row">
+                                  <Clock3 />
+                                  Time
+                                </div>
+                              </th>
+                              {visible.map((m) => {
+                                const i = mentors.indexOf(m);
+                                return (
+                                  <th key={m}>
+                                    <button
+                                      className={'mentor color' + (i % 5)}
+                                      onClick={() => {
+                                        changePage('Mentors');
+                                        search(m);
+                                      }}
+                                    >
+                                      <span className="avatar">{initials(m)}</span>
+                                      <div>
+                                        {m}
+                                        <small>
+                                          {group(
+                                            slots.filter((s) => s.mentor === m).map((s) => s.topic),
+                                          ).join(' · ')}
+                                        </small>
+                                      </div>
+                                    </button>
+                                  </th>
+                                );
+                              })}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {hours.map((t) => (
+                              <tr key={t}>
+                                <td>{clock(t)}</td>
+                                {visible.map((m) => {
+                                  const s = columns.get(m + '|' + t),
+                                    student = bySlot.get(s?.id);
+                                  return (
+                                    <td key={m}>
+                                      {s ? (
+                                        <button
+                                          disabled={!editable}
+                                          onClick={() => open('slot', s)}
+                                          className={
+                                            'card color' +
+                                            (mentors.indexOf(m) % 5) +
+                                            (!s.active ? ' off' : !student ? ' free' : '')
+                                          }
+                                        >
+                                          {student ? (
+                                            <>
+                                              <strong>{student.name}</strong>
+                                              <small>{student.id}</small>
+                                            </>
+                                          ) : s.active ? (
+                                            <>
+                                              <Plus />
+                                              Open slot
+                                            </>
+                                          ) : (
+                                            <>
+                                              <CalendarOff />
+                                              Cancelled
+                                            </>
+                                          )}
+                                        </button>
+                                      ) : (
+                                        <span className="dash">—</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="empty">
+                        {q ? 'No matching sessions.' : 'Add mentor slots and students to start.'}{' '}
+                        <button hidden={!editable} onClick={() => open('mentor')}>
+                          Add slots
+                        </button>
+                      </div>
+                    )
+                  ) : page === 'Mentors' ? (
+                    <div className="mentors">
+                      {visible.map((m) => {
+                        const ms = slots.filter((s) => s.mentor === m);
+                        return (
+                          <section key={m}>
+                            <h3>{m}</h3>
+                            <div className="chips">
+                              {ms.map((s) => (
+                                <button
+                                  className={!s.active ? 'off' : ''}
+                                  key={s.id}
+                                  disabled={!editable}
+                                  onClick={() => open('slot', s)}
+                                >
+                                  {s.topic} · {clock(s.time)}
+                                  {!s.active ? ' (off)' : ''}
+                                </button>
+                              ))}
+                            </div>
+                            <button hidden={!editable} onClick={() => open('confirmMentor', ms)}>
+                              {ms.some((s) => s.active) ? 'Cancel all' : 'Restore all'}
+                            </button>
+                          </section>
+                        );
+                      })}
+                      {!visible.length && <div className="empty">No mentors here yet.</div>}
+                    </div>
+                  ) : (
+                    list
+                  )}
+                </section>
+                <footer hidden={data.fixed}>
+                  {mode === 'optimized' ? 'Hopcroft–Karp' : 'First-fit greedy'} · {result.edges}{' '}
+                  eligible pairs{' '}
+                  <button onClick={() => open('compare')}>
+                    Compare algorithms <ArrowRight />
+                  </button>
+                </footer>
+              </>
+            )}
           </>
         )}
       </main>
@@ -654,6 +694,7 @@ function App({ data, workspace }) {
                       name="name"
                       required
                       maxLength={60}
+                      readOnly={kind === 'student' && !!data.company}
                       defaultValue={kind === 'name' ? data.name : item?.name}
                       placeholder="Full name"
                     />
@@ -694,7 +735,7 @@ function App({ data, workspace }) {
                 </>
               )}
               <div className="foot">
-                {item && (
+                {item && !data.company && (
                   <button
                     type="button"
                     className="danger"

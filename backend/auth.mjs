@@ -2,6 +2,7 @@ import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { requireInput as check } from '../runtime.mjs';
 import { httpError, createDrive, prepareDrive } from './drives.mjs';
+import { verifyEnrollment, studentAccount, claimed } from './enrollment.mjs';
 import { demo } from '../src/data.js';
 
 const derive = promisify(scrypt);
@@ -42,36 +43,65 @@ function tokenFor(req) {
 }
 export function installAuth(app, db) {
   const attempts = new Map();
-  function account(create) {
+  function throttle(req) {
+    const now = Date.now();
+    for (const [key, bucket] of attempts) if (bucket.until <= now) attempts.delete(key);
+    const bucket = attempts.get(req.ip) || { count: 0, until: now + 60000 };
+    if (bucket.count >= 20 || hashing >= 2)
+      throw httpError(429, 'Too many sign-in attempts. Try again in a minute.');
+    bucket.count++;
+    attempts.set(req.ip, bucket);
+  }
+  function account(create, campus = false) {
     return async (req, res) => {
-      const username = handle(req.body?.username);
-      const password = req.body?.password;
+      throttle(req);
+      const input = req.body || {};
+      const password = input.password;
       check(
         typeof password === 'string' && password.length >= 10 && password.length <= 128,
         'Use a password with 10–128 characters.',
       );
-      const now = Date.now();
-      for (const [key, bucket] of attempts) if (bucket.until <= now) attempts.delete(key);
-      const bucket = attempts.get(req.ip) || { count: 0, until: now + 60000 };
-      if (bucket.count >= 20 || hashing >= 2)
-        throw httpError(429, 'Too many sign-in attempts. Try again in a minute.');
-      bucket.count++;
-      attempts.set(req.ip, bucket);
-      const existing = create ? null : await db.user.findUnique({ where: { username } });
+      // Verify again on submission. Browser state is never proof of a successful check.
+      const enrollment = campus && create ? await verifyEnrollment(db, input) : null;
+      const username = campus
+        ? 'campus_' + randomBytes(12).toString('hex')
+        : handle(input.username);
+      const existing = create
+        ? null
+        : campus
+          ? await studentAccount(db, input)
+          : await db.user.findUnique({ where: { username } });
       const [salt, stored] = existing?.passwordHash.split(':') || [randomBytes(16).toString('hex')];
       const key = await hash(password, salt);
       if (!create && (!existing || !timingSafeEqual(key, Buffer.from(stored, 'hex'))))
-        throw httpError(401, 'Incorrect username or password.');
-      const prepared = create ? await prepareDrive(demo) : null;
+        throw httpError(
+          401,
+          campus
+            ? 'Incorrect college, student details or password.'
+            : 'Incorrect username or password.',
+        );
+      const prepared = create && !campus ? await prepareDrive(demo) : null;
       const token = randomBytes(32).toString('hex');
       try {
         await db.$transaction(async (tx) => {
           const user =
             existing ||
             (await tx.user.create({
-              data: { username, passwordHash: salt + ':' + key.toString('hex') },
+              data: {
+                username,
+                studentOnly: campus,
+                passwordHash: salt + ':' + key.toString('hex'),
+              },
             }));
-          if (create) await createDrive(tx, user.id, prepared);
+          if (enrollment) {
+            const { collegeId, id, nameKey } = enrollment;
+            const claim = await tx.enrollment.updateMany({
+              where: { collegeId, id, nameKey, loginId: null },
+              data: { loginId: user.id },
+            });
+            if (!claim.count) throw claimed();
+          }
+          if (prepared) await createDrive(tx, user.id, prepared);
           await tx.session.deleteMany({
             where: {
               OR: [{ expiresAt: { lt: new Date() } }, { digest: digest(tokenFor(req) || '') }],
@@ -91,9 +121,24 @@ export function installAuth(app, db) {
         throw e;
       }
       res.cookie(cookie, token, { ...cookieOptions(req), maxAge: lifetime });
-      res.status(create ? 201 : 200).json({ username });
+      res.status(create ? 201 : 200).json({ username: existing?.username || username });
     };
   }
+  app.get('/api/colleges', async (req, res) =>
+    res.json(
+      await db.college.findMany({
+        select: { code: true, name: true },
+        orderBy: [{ name: 'asc' }, { code: 'asc' }],
+      }),
+    ),
+  );
+  app.post('/api/students/verify', async (req, res) => {
+    throttle(req);
+    await verifyEnrollment(db, req.body || {});
+    res.json({ verified: true });
+  });
+  app.post('/api/students/register', account(true, true));
+  app.post('/api/students/login', account(false, true));
   app.post('/api/register', account(true));
   app.post('/api/login', account(false));
   app.post('/api/logout', async (req, res) => {

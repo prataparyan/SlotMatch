@@ -1,3 +1,4 @@
+import { placementSession } from './enrollment.mjs';
 import { randomBytes } from 'node:crypto';
 import { requireInput as check } from '../runtime.mjs';
 import { hashPassword } from './auth.mjs';
@@ -5,6 +6,8 @@ import { httpError } from './drives.mjs';
 
 // Resolve the roster row from the authenticated user, never from a client-supplied student ID.
 export async function studentSession(db, user) {
+  const college = await placementSession(db, user);
+  if (college) return college;
   const record = await db.student.findUnique({
     where: { loginId: user.id },
     select: {
@@ -41,7 +44,7 @@ export async function changeStudentLogin(db, driveId, ownerId, { studentId, vers
   check(Number.isSafeInteger(version) && version > 0, 'Drive version required.');
   check(['create', 'revoke'].includes(action), 'Choose a valid login action.');
   const allowed = await db.drive.findFirst({
-    where: { id: driveId, ownerId },
+    where: { id: driveId, ownerId, companyId: null },
     select: { id: true },
   });
   if (!allowed) throw httpError(403, 'Only the drive owner can manage student logins.');

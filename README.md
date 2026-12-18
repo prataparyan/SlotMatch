@@ -1,6 +1,8 @@
 # SlotMatch
 
-Schedule a one-day mock interview drive from two CSV files. Each student requests one topic and gets at most one 30-minute interview. Each mentor can interview one person per time slot.
+Manage college placements and schedule interviews before students register. Import a roster, track company shortlists and match available students to 30-minute sessions. Students can then claim their enrollment and see their own assignments across companies.
+
+**Local demo only.** Student registration checks a name and enrollment ID. Anyone who knows both could claim an unregistered record. Use synthetic data until you verify identity through a college-controlled channel and restrict organizer registration. Email and OTP verification are disabled.
 
 ![SlotMatch sample timetable](docs/preview.png)
 
@@ -31,6 +33,32 @@ By default, the app starts a local PostgreSQL server on loopback, applies [migra
 
 Restart after editing C++ or server files. The server binds to loopback by default. If port 4210 is busy, stop the previous process in its terminal or set `PORT` to a free port.
 
+## Try a college placement drive
+
+1. Sign in as an organizer. Open **College → Try 100 students**. The app creates a sample college with a unique code and two companies. Note the college code.
+2. In **Company A**, select the counts to filter 100 records down to 90 eligible students, 50 applicants and 45 shortlisted students. All 45 have a slot in this example. Open the timetable to inspect the matching.
+3. In a private browser window choose **Register as a student**. Select the same college, enter enrollment ID `20` and name `Aryan Singh`, then choose **Check my details** and create a password. Company A and Company B already have interviews for this student.
+4. On return, use **Student sign in** with the college, full name and password. If names are duplicated, select **Use enrollment ID instead**. Changes to applications and assignments appear on focus or within 15 seconds while the page is visible.
+
+![College placements and roster](docs/college.png)
+
+### Import your own sheets
+
+**College → Add a college** accepts a CSV or the first worksheet in an XLSX file. Each upload supports up to 2,000 rows and 1 MB per file. Download examples next to each file chooser. Use one record per enrollment ID, text cells for IDs with leading zeroes, and half-hour times such as `09:00` and `09:30`.
+
+| Sheet | Columns |
+| --- | --- |
+| Master roster | `enrollment_id`, `name`, `eligible` (Yes or No), optional `email` |
+| Applications for auto-match | `enrollment_id`, `status`, `topic`, `available_times` (separate times with a vertical bar) |
+| Slots for auto-match | `slot_id`, `mentor_id`, `topic`, `start_time`, optional `active` |
+| Applications with fixed allocations | `enrollment_id`, `status`, `topic`, `mentor_id`, `start_time` |
+
+- Choose **Add company**. Use **Auto-match** for a shortlist plus mentor slots, or **Already allocated** to keep a company's exact mentor and time for each shortlisted ID. Each company drive runs independently. Check for overlaps across companies before confirming dates.
+- One application row represents one applicant. Use **Applied**, **Shortlisted** or **Not shortlisted**. A blank status means Shortlisted. Only shortlisted rows need an interview topic and scheduling fields. Ineligible or unknown IDs reject the whole application upload. Eligible students omitted from a company sheet see **Not applied**.
+- **Update roster** adds new IDs and updates eligibility and email. Omitting a student keeps their record. Existing IDs cannot be reassigned to different names. Remove a student's applications before marking them ineligible.
+- **Update sheet** replaces the selected drive's applications and timetable after confirmation. Only the college owner can manage these sheets. Drive coordinators can adjust availability in auto-matched timetables. Fixed assignments change only through sheet replacement.
+- Enrollment IDs are scoped to a college. Matching ignores case and normalizes surrounding and repeated spaces. The server checks the roster again when setting the password. A conditional database update lets only one concurrent signup claim an enrollment. The [college tests](test/college.test.mjs) exercise these checks.
+
 ## Saving and sharing drives
 
 Use **My drives** to switch drives, create a blank drive or sign out. To try sharing, have a second user register on the same app instance in a separate browser profile. Choose **Share** and enter their username.
@@ -45,9 +73,9 @@ The [schema](prisma/schema.prisma) connects users to drives through ownership or
 
 Passwords are hashed with scrypt. Sessions use a seven-day HttpOnly cookie and a token digest in PostgreSQL. For demos, use synthetic student data.
 
-### Student logins
+### Issued logins for standalone drives
 
-As the drive owner, open **Students**, click the key beside a student and choose **Create student login**. Give that student the generated username and password privately. The password appears once. Use **Revoke student login** to invalidate it and any active sessions. You can then issue a replacement.
+College drives use student self-registration. On a standalone drive, as the owner, open **Students**, click the key beside a student and choose **Create student login**. Give that student the generated username and password privately. The password appears once. Use **Revoke student login** to invalidate it and any active sessions. You can then issue a replacement.
 
 Students use the usual sign-in page. They see only their own topic, mentor and 30-minute session in the optimized schedule, or their waitlist status. Schedule changes appear on focus and every 15 seconds while the page is visible. The greedy comparison is for organizers only.
 
@@ -92,6 +120,8 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | `PUT /api/drives/:id` | Replace a roster by sending the name, students, slots and current version |
 | `POST /api/drives/:id/student-login` | As owner, send studentId, version and action (`create` or `revoke`) |
 | `PUT /api/drives/:id/members` | As owner, send a username, current version and role (`VIEWER`, `COORDINATOR` or `REMOVE`) |
+
+College registration uses `GET /api/colleges` (public names and codes only), `POST /api/students/verify`, `POST /api/students/register` and `POST /api/students/login`. A student session returns only that student's placement information. College owners use `/api/campuses` for roster and company administration.
 
 Organizer accounts can call `POST /api/schedule` to preview a roster without saving it. The response contains greedy and optimized plans, each with matches and waiting records, plus the edge count.
 

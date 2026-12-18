@@ -3,7 +3,7 @@ const text = (x, n = 60) =>
   typeof x === 'string' && x.trim().length > 0 && x.length <= n && !/[\r\n\0]/.test(x);
 const validTime = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
 const topic = (x) => x.trim().toLowerCase();
-export async function schedule({ students, slots }) {
+export async function schedule({ students, slots }, fixed = false) {
   check(Array.isArray(students) && students.length <= 2000, 'Use up to 2,000 students.');
   check(Array.isArray(slots) && slots.length <= 2000, 'Use up to 2,000 slots.');
   const ids = new Set(),
@@ -49,6 +49,8 @@ export async function schedule({ students, slots }) {
     ids.add(s.id);
     const options = [...new Set(s.times)]
       .flatMap((time) => free.get(topic(s.topic) + '/' + time) || [])
+      // Pre-allocated company sheets pair each student with the corresponding slot.
+      .filter((slotIndex) => !fixed || slotIndex === i)
       .sort((a, b) => a - b);
     check(
       edges.length + options.length <= 500000,

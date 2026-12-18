@@ -1,0 +1,569 @@
+.textAction {
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+.textAction:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.portalChoices {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  margin-top: 6px;
+}
+.portalChoices .full {
+  justify-content: center;
+}
+.portalChoices .textAction {
+  margin: 10px auto 0;
+}
+.subtle {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px;
+}
+.campusAccess .loginIcon {
+  margin-bottom: 14px;
+}
+.campusAccess p {
+  margin-bottom: 12px;
+}
+.campusAccess select,
+.campusSelect select,
+.employer select {
+  font: inherit;
+  font-weight: 450;
+  color: var(--ink);
+  background: white;
+  border-radius: 9px;
+  border: 1px solid #d9dbe7;
+  padding: 11px;
+  max-width: 100%;
+}
+.campusAccess select {
+  width: 100%;
+  display: block;
+  margin-top: 7px;
+  font-size: 14px;
+}
+.campusAccess .textAction {
+  margin-left: auto;
+}
+.campusAccess .switchAuth {
+  padding: 7px;
+}
+.demoNote {
+  background: #fff6dd;
+  color: #85540d;
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 9px 12px;
+}
+.verifiedRow,
+.companyTitle,
+.employer,
+.campusHeading,
+.sheetLabel,
+.panelHeading,
+.interviewTotal,
+.placementRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.verifiedRow {
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.verifiedRow svg {
+  color: #099479;
+}
+.campusHeading,
+.employer,
+.sheetLabel,
+.panelHeading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.collegePage,
+.myPlacements {
+  margin: 34px auto 44px;
+}
+.collegePage .actions {
+  flex-wrap: wrap;
+}
+.campusHeading {
+  margin-bottom: 25px;
+}
+.campusHeading h1 {
+  margin: 8px 0;
+}
+.campusHeading p {
+  margin: 0;
+}
+.campusEyebrow {
+  color: var(--accent);
+  font-weight: 650;
+}
+.campusSelect {
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.campusSelect select {
+  padding: 6px 10px;
+  color: #535c75;
+  font-size: 13px;
+}
+.employer {
+  padding: 18px 22px;
+}
+.companyIcon,
+.interviewTotal {
+  background: #eeecff;
+  color: #5344ca;
+  border-radius: 12px;
+}
+.companyIcon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+}
+.companyIcon svg,
+.interviewTotal svg {
+  width: 22px;
+  height: 22px;
+}
+.companyTitle {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.companyTitle > div {
+  min-width: 0;
+}
+.companyTitle label {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.employer .companyTitle {
+  width: min(100%, 380px);
+}
+.employer .companyTitle > div {
+  flex: 1;
+}
+.employer select {
+  width: 100%;
+  padding: 3px 6px 3px 0;
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  border: 0;
+  margin-left: -2px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.companyTitle strong {
+  font-size: 16px;
+}
+.funnel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.funnel button {
+  border-radius: 14px;
+  padding: 18px 21px;
+  align-items: flex-start;
+  flex-direction: column;
+  color: #666e87;
+  gap: 6px;
+  white-space: normal;
+  text-align: left;
+}
+.funnel b {
+  font-size: 28px;
+  color: var(--ink);
+  letter-spacing: -1px;
+}
+.funnel button.isActive {
+  background: linear-gradient(120deg, #5041d6, #6958f5);
+  border-color: transparent;
+  color: #efeeff;
+}
+.funnel button.isActive b {
+  color: white;
+}
+.appStatus {
+  display: inline-flex;
+  background: #f0f1f6;
+  color: #555d75;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  width: max-content;
+}
+.appStatus.SCHEDULED {
+  background: #e0f7ef;
+  color: #13775b;
+}
+.appStatus.WAITLISTED,
+.appStatus.APPLIED {
+  background: #fff3d4;
+  color: #855100;
+}
+.appStatus.REJECTED {
+  background: #ffecf0;
+  color: #b33951;
+}
+.collegePage .roster td {
+  padding-block: 13px;
+}
+.collegePage .roster {
+  min-width: 770px;
+}
+.importBox {
+  max-width: 710px;
+  margin: 32px auto 50px;
+}
+.importBox > .textAction {
+  margin-bottom: 18px;
+}
+.importBox h1 {
+  margin-top: 8px;
+}
+.importBox > p {
+  margin: 8px 0 20px;
+}
+.demoSetup {
+  white-space: normal;
+  text-align: left;
+  padding: 18px;
+  gap: 14px;
+  color: #4336be;
+  background: #f0eeff;
+  width: 100%;
+  border: 1px solid #d6d2ff;
+  border-radius: 15px;
+  margin-bottom: 18px;
+  justify-content: flex-start;
+  font-size: 16px;
+}
+.demoSetup small {
+  color: #65609a;
+}
+.demoSetup .companyIcon {
+  background: white;
+}
+.demoSetup > svg {
+  margin-left: auto;
+}
+.campusForm {
+  padding: 26px;
+}
+.campusForm > .primary {
+  width: 100%;
+  padding: 13px;
+}
+.campusForm input[readonly] {
+  background: #f7f8fc;
+}
+.pairFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+.pairFields label {
+  min-width: 0;
+}
+.sheetInput {
+  padding-top: 12px;
+}
+.sheetInput label {
+  margin: 0;
+}
+.sheetInput small {
+  line-height: 1.6;
+  margin: 6px 0;
+}
+.sheetInput input[type='file'] {
+  background: #f9f9ff;
+  border: 1px dashed #ccc8f5;
+}
+.sheetInput input::file-selector-button {
+  background: white;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid #d6d3f2;
+  padding: 6px 10px;
+  border-radius: 7px;
+  margin-right: 12px;
+  cursor: pointer;
+}
+.scheduleChoice {
+  margin: 18px 0 10px;
+}
+.scheduleChoice button {
+  flex: 1;
+}
+.campusForm .replaceCheck {
+  font-weight: 500;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+.interviewTotal {
+  padding: 14px 22px;
+  font-weight: 600;
+}
+.interviewTotal strong {
+  font-size: 24px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.myPlacements {
+  width: min(960px, 93%);
+}
+.myPlacements .tabs {
+  margin-left: auto;
+}
+.placementRow {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.9fr 0.7fr;
+  padding: 22px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.placementRow .appStatus {
+  justify-self: end;
+}
+.placementRow .row {
+  gap: 6px;
+}
+.placementRow .row svg {
+  color: var(--accent);
+}
+@media (max-width: 1060px) {
+  .pages {
+    margin-left: 0;
+    gap: 4px;
+  }
+  .pages button {
+    padding: 0 7px;
+  }
+  nav .status {
+    font-size: 0;
+    gap: 0;
+  }
+  nav .picker {
+    padding: 9px;
+    font-size: 13px;
+  }
+}
+@media (min-width: 761px) and (max-width: 875px) {
+  nav > .wrap {
+    gap: 6px;
+  }
+  nav .brand {
+    font-size: 21px;
+  }
+  nav .pages svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .collegePage,
+  .myPlacements {
+    margin-top: 22px;
+  }
+  .collegePage .actions {
+    gap: 6px;
+  }
+  .collegePage .actions button {
+    font-size: 12px;
+    padding: 9px 10px;
+  }
+  .employer,
+  .campusForm {
+    padding: 18px;
+  }
+  .employer .demo {
+    display: none;
+  }
+  .campusHeading {
+    margin-bottom: 16px;
+  }
+  .funnel {
+    grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+    gap: 8px;
+  }
+  .funnel button {
+    padding: 12px;
+    font-size: 12px;
+  }
+  .funnel button b {
+    font-size: 23px;
+  }
+  .pairFields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .placementRow {
+    grid-template-columns: 1fr auto;
+    gap: 14px;
+    padding: 18px;
+    font-size: 13px;
+  }
+  .placementRow .companyTitle {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .placementRow .appStatus {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .placementRow > div:empty {
+    display: none;
+  }
+  .placementRow .row svg {
+    display: none;
+  }
+  .myPlacements .tabs {
+    margin-left: 0;
+  }
+  .campusHeading .actions,
+  .collegePage .tools .actions {
+    margin-left: 0;
+  }
+  .collegePage .tools .actions {
+    width: 100%;
+  }
+  .collegePage .tools .search {
+    flex: 1;
+    min-width: 120px;
+  }
+  .collegePage .tools input {
+    width: 100%;
+  }
+  .scheduleChoice button {
+    font-size: 12px;
+    padding: 9px 5px;
+  }
+  nav .pages button {
+    gap: 3px;
+    font-size: 12px;
+    padding: 0 3px;
+  }
+  .meta {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 385px) {
+  nav .pages button svg {
+    display: none;
+  }
+  .placementRow .companyIcon {
+    display: none;
+  }
+  .sheetLabel {
+    gap: 4px;
+  }
+  .employer select {
+    font-size: 15px;
+  }
+  .campusForm {
+    padding: 14px;
+  }
+}
+.notice + .summary {
+  margin-top: 16px;
+}
+.collegePage .roster {
+  min-width: 900px;
+}
+.collegePage .roster th,
+.collegePage .roster td:nth-child(3) {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .collegePage .roster,
+  .collegePage .roster tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .collegePage .roster thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .collegePage .roster tr {
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 9px 12px;
+    align-items: center;
+    padding: 18px;
+  }
+  .collegePage .roster td {
+    border: 0;
+    padding: 0;
+    max-width: none;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .collegePage .roster td:nth-child(even) {
+    text-align: right;
+  }
+  .collegePage .roster td:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: left;
+    font-size: 15px;
+  }
+  .collegePage .roster td:first-child {
+    grid-column: 1;
+    grid-row: 2;
+    color: var(--muted);
+  }
+  .collegePage .roster td:first-child:before {
+    content: 'ID ';
+  }
+  .collegePage .roster td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    color: var(--muted);
+  }
+  .collegePage .roster td:nth-child(4) {
+    grid-column: 1;
+    grid-row: 3;
+    text-align: left;
+  }
+  .collegePage .roster td:nth-child(5) {
+    grid-row: 3;
+    grid-column: 2;
+    text-align: right;
+  }
+  .collegePage .roster td:nth-child(6) {
+    grid-column: 1 / -1;
+    text-align: left;
+    font-weight: 600;
+  }
+  .collegePage .roster td:nth-child(6):before {
+    content: 'Interview · ';
+    font-weight: 400;
+    color: var(--muted);
+  }
+}

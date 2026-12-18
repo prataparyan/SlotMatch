@@ -12,6 +12,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { api } from './utils.js';
+import { StudentAccess, Placements } from './CampusStudent.jsx';
 import { StudentHome } from './Student.jsx';
 import { demo } from './data.js';
 
@@ -33,6 +34,7 @@ function legacy() {
 }
 
 function SignIn({ connect, expired }) {
+  const [campus, setCampus] = useState('');
   const [register, setRegister] = useState(false);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -82,62 +84,76 @@ function SignIn({ connect, expired }) {
             ))}
           </div>
         </section>
-        <section className="loginForm">
-          <div className="loginIcon">{register ? <UserRoundPlus /> : <LockKeyhole />}</div>
-          <h2>{register ? 'Create your account' : 'Sign in to SlotMatch'}</h2>
-          <p>
-            {register
-              ? 'Your account starts with a sample interview drive.'
-              : 'Open your interview or manage your drives.'}
-          </p>
-          {expired && <p className="alert">Your session ended. Please sign in again.</p>}
-          <form onSubmit={submit} key={String(register)}>
-            <label>
-              Username
-              <input
-                required
-                name="username"
-                minLength={3}
-                maxLength={32}
-                pattern="[a-zA-Z0-9_]+"
-                title="Letters, numbers or underscores"
-                placeholder="Your username"
-                autoComplete="username"
-              />
-            </label>
-            <label>
-              Password
-              <input
-                required
-                name="password"
-                type="password"
-                minLength={10}
-                maxLength={128}
-                autoComplete={register ? 'new-password' : 'current-password'}
-                placeholder={register ? 'At least 10 characters' : 'Your password'}
-              />
-            </label>
-            {error && (
-              <p className="alert" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="primary" disabled={busy}>
-              {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
-              <ArrowRight />
+        {campus ? (
+          <StudentAccess connect={connect} initial={campus} back={() => setCampus('')} />
+        ) : (
+          <section className="loginForm">
+            <div className="loginIcon">{register ? <UserRoundPlus /> : <LockKeyhole />}</div>
+            <h2>{register ? 'Create your account' : 'Sign in to SlotMatch'}</h2>
+            <p>
+              {register
+                ? 'Your account starts with a sample interview drive.'
+                : 'Use your organizer or issued student username.'}
+            </p>
+            {expired && <p className="alert">Your session ended. Please sign in again.</p>}
+            <form onSubmit={submit} key={String(register)}>
+              <label>
+                Username
+                <input
+                  required
+                  name="username"
+                  minLength={3}
+                  maxLength={32}
+                  pattern="[a-zA-Z0-9_]+"
+                  title="Letters, numbers or underscores"
+                  placeholder="Your username"
+                  autoComplete="username"
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  required
+                  name="password"
+                  type="password"
+                  minLength={10}
+                  maxLength={128}
+                  autoComplete={register ? 'new-password' : 'current-password'}
+                  placeholder={register ? 'At least 10 characters' : 'Your password'}
+                />
+              </label>
+              {error && (
+                <p className="alert" role="alert">
+                  {error}
+                </p>
+              )}
+              <button className="primary" disabled={busy}>
+                {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
+                <ArrowRight />
+              </button>
+            </form>
+            <button
+              className="switchAuth"
+              disabled={busy}
+              onClick={() => {
+                setRegister(!register);
+                setError('');
+              }}
+            >
+              {register ? 'Already registered? Sign in' : 'Create an account'}
             </button>
-          </form>
-          <button
-            className="switchAuth"
-            disabled={busy}
-            onClick={() => {
-              setRegister(!register);
-              setError('');
-            }}
-          >
-            {register ? 'Already registered? Sign in' : 'Create an account'}
-          </button>
-        </section>
+            {!register && (
+              <div className="portalChoices">
+                <button className="full" onClick={() => setCampus('login')}>
+                  Student sign in <ChevronRight />
+                </button>
+                <button className="textAction" onClick={() => setCampus('verify')}>
+                  Register as a student
+                </button>
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </main>
   );
@@ -256,6 +272,7 @@ export function Workspace({ children }) {
     await send('logout', 'POST', {});
     reset(false);
   }
+  if (account.student?.placements) return <Placements student={account.student} logout={logout} />;
   if (account.role === 'STUDENT') return <StudentHome student={account.student} logout={logout} />;
   if (!drive) return <div role="status">Opening drive…</div>;
   async function send(path, method, payload) {
@@ -275,6 +292,7 @@ export function Workspace({ children }) {
   const target = 'drives/' + drive.id;
   const controls = {
     username: account.username,
+    campus: send,
     old,
     create,
     refresh: connect,

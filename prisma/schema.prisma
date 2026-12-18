@@ -23,6 +23,8 @@ model User {
   passwordHash  String
   studentOnly   Boolean      @default(false)
   studentRecord Student?
+  enrollment    Enrollment?
+  colleges      College[]
   createdAt     DateTime     @default(now())
   sessions      Session[]
   drives        Drive[]
@@ -40,21 +42,27 @@ model Session {
 }
 
 model Drive {
-  id        String       @id @default(uuid()) @db.Uuid
-  name      String       @db.VarChar(60)
-  ownerId   String       @db.Uuid
-  owner     User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  version   Int          @default(1)
-  sample    Boolean      @default(false)
-  edges     Int
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  members   Membership[]
-  students  Student[]
-  mentors   Mentor[]
-  slots     Slot[]
+  companyId     String?       @db.Uuid
+  company       Company?      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  interviewDate String?       @db.VarChar(10)
+  fixed         Boolean       @default(false)
+  applications  Application[]
+  id            String        @id @default(uuid()) @db.Uuid
+  name          String        @db.VarChar(60)
+  ownerId       String        @db.Uuid
+  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  version       Int           @default(1)
+  sample        Boolean       @default(false)
+  edges         Int
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  members       Membership[]
+  students      Student[]
+  mentors       Mentor[]
+  slots         Slot[]
 
   @@index([ownerId, updatedAt])
+  @@index([companyId])
 }
 
 model Membership {
@@ -122,4 +130,62 @@ model Assignment {
   @@unique([driveId, strategy, slotId])
   @@index([driveId, studentId])
   @@index([driveId, slotId])
+}
+
+model College {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @db.VarChar(80)
+  code        String       @unique @db.VarChar(24)
+  ownerId     String       @db.Uuid
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  version     Int          @default(1)
+  enrollments Enrollment[]
+  companies   Company[]
+
+  @@index([ownerId])
+}
+
+model Enrollment {
+  collegeId    String        @db.Uuid
+  college      College       @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  id           String        @db.VarChar(60)
+  name         String        @db.VarChar(60)
+  nameKey      String
+  email        String?       @db.VarChar(254)
+  eligible     Boolean
+  loginId      String?       @unique @db.Uuid
+  login        User?         @relation(fields: [loginId], references: [id], onDelete: SetNull)
+  applications Application[]
+
+  @@id([collegeId, id])
+  @@index([collegeId, nameKey])
+}
+
+model Company {
+  id        String  @id @default(uuid()) @db.Uuid
+  name      String  @db.VarChar(60)
+  nameKey   String
+  collegeId String  @db.Uuid
+  college   College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  drives    Drive[]
+
+  @@unique([collegeId, nameKey])
+}
+
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  REJECTED
+}
+
+model Application {
+  driveId      String            @db.Uuid
+  drive        Drive             @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  collegeId    String            @db.Uuid
+  enrollmentId String            @db.VarChar(60)
+  enrollment   Enrollment        @relation(fields: [collegeId, enrollmentId], references: [collegeId, id], onDelete: Restrict)
+  status       ApplicationStatus
+
+  @@id([driveId, enrollmentId])
+  @@index([collegeId, enrollmentId])
 }

@@ -14,6 +14,11 @@ const identity = {
   sample: true,
   updatedAt: true,
   owner: username,
+  company: {
+    select: { name: true, collegeId: true, college: { select: { name: true, code: true } } },
+  },
+  fixed: true,
+  interviewDate: true,
   members: { select: { userId: true, role: true, user: username } },
 };
 function summary(row, userId) {
@@ -21,6 +26,11 @@ function summary(row, userId) {
   return {
     id: row.id,
     name: row.name,
+    ...(row.company && {
+      company: row.company,
+      fixed: row.fixed,
+      interviewDate: row.interviewDate,
+    }),
     owner: row.owner.username,
     version: row.version,
     sample: row.sample,
@@ -94,7 +104,7 @@ async function read(tx, id, userId) {
 export const getDrive = (db, id, userId) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
 
-export async function prepareDrive(data) {
+export async function prepareDrive(data, fixed = false) {
   check(
     typeof data?.name === 'string' &&
       data.name.trim() &&
@@ -103,7 +113,7 @@ export async function prepareDrive(data) {
     'Enter a drive name up to 60 characters.',
   );
   // Clients submit the roster only. Never trust a supplied matching or owner.
-  const result = await schedule(data);
+  const result = await schedule(data, fixed);
   return {
     name: data.name.trim(),
     sample: data.sample === true,
@@ -114,7 +124,7 @@ export async function prepareDrive(data) {
 }
 
 // The version check, roster changes and both matching strategies commit together.
-async function insertRoster(tx, driveId, { students, slots, result }, logins = new Map()) {
+export async function insertRoster(tx, driveId, { students, slots, result }, logins = new Map()) {
   const mentors = [...new Set(slots.map((s) => s.mentor))];
   if (students.length)
     await tx.student.createMany({
@@ -165,11 +175,24 @@ export async function updateDrive(db, id, userId, data) {
   check(Number.isSafeInteger(data?.version) && data.version > 0, 'Drive version required.');
   const access = await db.drive.findFirst({
     where: { id, ...writable(userId) },
-    select: { version: true },
+    select: { version: true, companyId: true, fixed: true },
   });
   if (!access) throw httpError(403, 'You do not have permission to edit this drive.');
   if (access.version !== data.version) throw stale();
+  check(!access.fixed, 'Update this pre-allocated schedule from College placements.');
   const prepared = await prepareDrive(data);
+  if (access.companyId) {
+    const students = await db.student.findMany({
+      where: { driveId: id },
+      select: { id: true, name: true },
+    });
+    const names = new Map(students.map((s) => [s.id, s.name]));
+    check(
+      students.length === prepared.students.length &&
+        prepared.students.every((s) => names.get(s.id) === s.name),
+      'Update shortlisted students from College placements.',
+    );
+  }
   return db.$transaction(
     async (tx) => {
       const change = await tx.drive.updateMany({

@@ -1,3 +1,4 @@
+import { installColleges } from './colleges.mjs';
 import express from 'express';
 import { requireInput as check } from '../runtime.mjs';
 import { schedule } from '../schedule.mjs';
@@ -54,6 +55,7 @@ export function api(db) {
     check(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id), 'Invalid drive.');
     next();
   });
+  installColleges(app, db);
   app.get('/api/drives/:id', async (req, res) =>
     res.json(await getDrive(db, req.params.id, req.user.id)),
   );
