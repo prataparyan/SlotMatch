@@ -57,6 +57,7 @@ async function read(tx, id, userId) {
           name: true,
           topic: true,
           times: true,
+          login: username,
           assignments: { select: { strategy: true, slotId: true } },
         },
       },
@@ -74,7 +75,7 @@ async function read(tx, id, userId) {
     optimized: { matches: [], waiting: [] },
   };
   const available = new Set(slots.filter((s) => s.active).map((s) => key(s.topic, s.time)));
-  const students = row.students.map(({ assignments, ...student }) => {
+  const students = row.students.map(({ assignments, login, ...student }) => {
     for (const strategy of ['greedy', 'optimized']) {
       const match = assignments.find((a) => a.strategy === strategy);
       if (match) result[strategy].matches.push({ student: student.id, slot: match.slotId });
@@ -86,7 +87,7 @@ async function read(tx, id, userId) {
             : 'No compatible slot',
         });
     }
-    return student;
+    return login && row.ownerId === userId ? { ...student, login: login.username } : student;
   });
   return { ...summary(row, userId), students, slots, result };
 }
@@ -113,12 +114,13 @@ export async function prepareDrive(data) {
 }
 
 // The version check, roster changes and both matching strategies commit together.
-async function insertRoster(tx, driveId, { students, slots, result }) {
+async function insertRoster(tx, driveId, { students, slots, result }, logins = new Map()) {
   const mentors = [...new Set(slots.map((s) => s.mentor))];
   if (students.length)
     await tx.student.createMany({
       data: students.map(({ id, name, topic, times }, position) => ({
         driveId,
+        loginId: logins.get(id)?.name === name ? logins.get(id).loginId : null,
         position,
         id,
         name,
@@ -180,10 +182,22 @@ export async function updateDrive(db, id, userId, data) {
         },
       });
       if (!change.count) throw stale();
+      // Only a matching student ID and name retain an account. Ignore client-supplied logins.
+      const linked = await tx.student.findMany({
+        where: { driveId: id, loginId: { not: null } },
+        select: { id: true, name: true, loginId: true },
+      });
+      const logins = new Map(linked.map((student) => [student.id, student]));
+      const retained = new Set(
+        prepared.students.filter((s) => logins.get(s.id)?.name === s.name).map((s) => s.id),
+      );
+      const removed = linked.filter((s) => !retained.has(s.id)).map((s) => s.loginId);
+      if (removed.length)
+        await tx.user.deleteMany({ where: { id: { in: removed }, studentOnly: true } });
       // Cascades remove the old assignments and slots. Preserve drive and membership IDs.
       await tx.student.deleteMany({ where: { driveId: id } });
       await tx.mentor.deleteMany({ where: { driveId: id } });
-      await insertRoster(tx, id, prepared);
+      await insertRoster(tx, id, prepared, logins);
       return read(tx, id, userId);
     },
     { timeout: 20000 },
@@ -199,8 +213,11 @@ export async function shareDrive(db, id, userId, { username, role, version }) {
       select: { id: true },
     });
     if (!drive) throw httpError(403, 'Only the drive owner can manage access.');
-    const target = await tx.user.findUnique({ where: { username }, select: { id: true } });
-    check(target && target.id !== userId, 'Enter another registered username.');
+    const target = await tx.user.findUnique({
+      where: { username, studentOnly: false },
+      select: { id: true },
+    });
+    check(target && target.id !== userId, 'Enter another organizer’s username.');
     const change = await tx.drive.updateMany({
       where: { id, version, ownerId: userId },
       data: { version: { increment: 1 } },

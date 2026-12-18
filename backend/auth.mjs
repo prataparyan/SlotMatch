@@ -8,8 +8,20 @@ const derive = promisify(scrypt);
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 const cookie = 'slotmatch_session';
 const digest = (token) => createHash('sha256').update(token).digest('hex');
-const hash = (password, salt) =>
-  derive(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 });
+let hashing = 0;
+async function hash(password, salt) {
+  if (hashing >= 2) throw httpError(429, 'Please try again shortly.');
+  hashing++;
+  try {
+    return await derive(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 });
+  } finally {
+    hashing--;
+  }
+}
+export async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  return salt + ':' + (await hash(password, salt)).toString('hex');
+}
 export function handle(value) {
   check(
     typeof value === 'string' && /^[a-zA-Z0-9_]{3,32}$/.test(value.trim()),
@@ -30,7 +42,6 @@ function tokenFor(req) {
 }
 export function installAuth(app, db) {
   const attempts = new Map();
-  let hashing = 0;
   function account(create) {
     return async (req, res) => {
       const username = handle(req.body?.username);
@@ -48,14 +59,7 @@ export function installAuth(app, db) {
       attempts.set(req.ip, bucket);
       const existing = create ? null : await db.user.findUnique({ where: { username } });
       const [salt, stored] = existing?.passwordHash.split(':') || [randomBytes(16).toString('hex')];
-      let key;
-      if (hashing >= 2) throw httpError(429, 'Please try again shortly.');
-      hashing++;
-      try {
-        key = await hash(password, salt);
-      } finally {
-        hashing--;
-      }
+      const key = await hash(password, salt);
       if (!create && (!existing || !timingSafeEqual(key, Buffer.from(stored, 'hex'))))
         throw httpError(401, 'Incorrect username or password.');
       const prepared = create ? await prepareDrive(demo) : null;
@@ -104,7 +108,7 @@ export function installAuth(app, db) {
       token &&
       (await db.session.findFirst({
         where: { digest: digest(token), expiresAt: { gt: new Date() } },
-        select: { user: { select: { id: true, username: true } } },
+        select: { user: { select: { id: true, username: true, studentOnly: true } } },
       }));
     if (!session) {
       if (req.method === 'GET' && req.path === '/session')

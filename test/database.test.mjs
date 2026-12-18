@@ -135,6 +135,87 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     assert.equal(response.find((x) => x.status === 'rejected').reason.actual, 409);
     drive = await owner('GET', url);
   });
+  await t.test(
+    'only an owner can issue a private student login, scoped to one live assignment',
+    async () => {
+      const student = client();
+      const route = url + '/student-login';
+      const request = { version: drive.version, studentId: 'ST-101', action: 'create' };
+      await peer('POST', route, request, 403);
+      await owner('POST', route, { ...request, version: drive.version - 1 }, 409);
+      const { username, password } = await owner('POST', route, request);
+      const creds = { username, password };
+      drive = await owner('GET', url);
+      assert.equal(drive.students[0].login, username);
+      assert(!JSON.stringify(drive).includes(password));
+      assert(!JSON.stringify(await peer('GET', url)).includes(username));
+      await owner('POST', route, { ...request, version: drive.version }, 400);
+      await owner(
+        'PUT',
+        url + '/members',
+        { username, role: 'VIEWER', version: drive.version },
+        400,
+      );
+      await student('POST', 'login', creds);
+      const session = await student('GET', 'session?studentId=ST-102');
+      assert.deepEqual(session, {
+        username,
+        role: 'STUDENT',
+        student: {
+          id: 'ST-101',
+          name: 'Ananya Roy',
+          drive: drive.name,
+          topic: 'DSA',
+          slot: { time: '11:00', mentor: 'Kabir Sethi' },
+        },
+      });
+      await student('GET', url, undefined, 403);
+      await student('POST', 'drives', demo, 403);
+      await student('POST', 'schedule', demo, 403);
+      await student('PUT', url, drive, 403);
+      await student('POST', route, request, 403);
+      await student(
+        'PUT',
+        url + '/members',
+        { username: 'peer', role: 'REMOVE', version: drive.version },
+        403,
+      );
+      const before = drive.slots;
+      const students = drive.students.map((s) => ({ ...s, loginId: 'spoof', login: 'spoof' }));
+      await peer('PUT', url, {
+        ...drive,
+        students,
+        slots: before.map((s) => ({ ...s, active: false })),
+      });
+      drive = await owner('GET', url);
+      assert.equal((await student('GET', 'session')).student.slot, null);
+      drive = await owner('PUT', url, { ...drive, slots: before });
+      assert.deepEqual(await student('GET', 'session'), session);
+      await owner('POST', route, { ...request, action: 'revoke', version: drive.version });
+      drive = await owner('GET', url);
+      assert(!drive.students[0].login);
+      assert.equal((await student('GET', 'session')).username, null);
+      await student('POST', 'login', creds, 401);
+    },
+  );
+  await t.test('reusing a roster ID for another person cannot transfer a login', async () => {
+    const student = client();
+    const creds = await owner('POST', url + '/student-login', {
+      version: drive.version,
+      studentId: 'ST-103',
+      action: 'create',
+    });
+    await student('POST', 'login', creds);
+    drive = await owner('GET', url);
+    drive = await owner('PUT', url, {
+      ...drive,
+      students: drive.students.map((s) =>
+        s.id === 'ST-103' ? { ...s, name: 'A different student' } : s,
+      ),
+    });
+    assert.equal((await student('GET', 'session')).username, null);
+    assert(!drive.students.some((s) => s.login));
+  });
   await t.test('revocation, logout and sign-in from another client', async () => {
     await grant('REMOVE');
     await peer('GET', url, undefined, 404);

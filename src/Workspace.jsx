@@ -12,6 +12,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { api } from './utils.js';
+import { StudentHome } from './Student.jsx';
 import { demo } from './data.js';
 
 const roleName = { OWNER: 'Owner', COORDINATOR: 'Coordinator', VIEWER: 'Viewer' };
@@ -87,7 +88,7 @@ function SignIn({ connect, expired }) {
           <p>
             {register
               ? 'Your account starts with a sample interview drive.'
-              : 'Open your saved drives and shared schedules.'}
+              : 'Open your interview or manage your drives.'}
           </p>
           {expired && <p className="alert">Your session ended. Please sign in again.</p>}
           <form onSubmit={submit} key={String(register)}>
@@ -178,6 +179,13 @@ export function Workspace({ children }) {
         reset(false);
         return;
       }
+      if (session.role === 'STUDENT') {
+        history.replaceState(null, '', location.pathname);
+        setAccount(session);
+        setExpired(false);
+        setDrive(null);
+        return;
+      }
       const active =
         session.drives.find((d) => d.id === location.hash.slice(1)) || session.drives[0];
       const record = await api('drives/' + active.id);
@@ -193,7 +201,7 @@ export function Workspace({ children }) {
     connect();
   }, []);
   useEffect(() => {
-    if (!drive) return;
+    if (!drive && account?.role !== 'STUDENT') return;
     let cancelled = false;
     async function refresh() {
       if (document.hidden) return;
@@ -201,8 +209,12 @@ export function Workspace({ children }) {
       try {
         const session = await api('session');
         if (cancelled || token !== epoch.current) return;
-        if (session.username !== account.username) {
+        if (session.username !== account.username || session.role !== account.role) {
           reset(true);
+          return;
+        }
+        if (session.role === 'STUDENT') {
+          setAccount(session);
           return;
         }
         const current = session.drives.find((d) => d.id === drive.id);
@@ -224,7 +236,7 @@ export function Workspace({ children }) {
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [drive, account?.username]);
+  }, [drive, account?.username, account?.role]);
 
   if (error)
     return (
@@ -240,6 +252,11 @@ export function Workspace({ children }) {
       </div>
     );
   if (!account.username) return <SignIn connect={connect} expired={expired} />;
+  async function logout() {
+    await send('logout', 'POST', {});
+    reset(false);
+  }
+  if (account.role === 'STUDENT') return <StudentHome student={account.student} logout={logout} />;
   if (!drive) return <div role="status">Opening drive…</div>;
   async function send(path, method, payload) {
     try {
@@ -261,9 +278,18 @@ export function Workspace({ children }) {
     old,
     create,
     refresh: connect,
-    logout: async () => {
-      await send('logout', 'POST', {});
-      reset(false);
+    logout,
+    studentLogin: async (studentId, action) => {
+      const result = await send(target + '/student-login', 'POST', {
+        studentId,
+        action,
+        version: drive.version,
+      });
+      const students = drive.students.map((s) =>
+        s.id === studentId ? { ...s, login: result.username } : s,
+      );
+      display({ ...drive, version: result.version, students });
+      return result;
     },
     list: async () => (await send('session')).drives,
     open: async (id) => display(await send('drives/' + id), true),

@@ -270,3 +270,85 @@
     gap: 4px;
   }
 }
+
+nav > .studentNav {
+  justify-content: space-between;
+  padding-block: 12px;
+}
+.appointment {
+  width: min(92%, 600px);
+  margin: clamp(38px, 9vh, 100px) auto;
+  overflow-wrap: anywhere;
+}
+.appointment > .row {
+  color: #545d76;
+  font-weight: 600;
+}
+.appointment h1 {
+  margin: 12px 0 22px;
+}
+.appointment section {
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 44px #37347b0e;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.sessionTime,
+.sessionDetails {
+  padding: clamp(22px, 5vw, 34px);
+}
+.sessionTime {
+  color: white;
+  background:
+    radial-gradient(
+      circle at 106% -50%,
+      #ffffff18 0 32%,
+      transparent 32% 43%,
+      #ffffff0d 43% 55%,
+      transparent 55%
+    ),
+    linear-gradient(120deg, #4838c7, #6956ee);
+}
+.sessionTime .row {
+  font-weight: 650;
+}
+.sessionTime h2 {
+  font-size: clamp(24px, 6vw, 36px);
+  letter-spacing: -1px;
+  margin: 16px 0 6px;
+}
+.sessionDetails h3 {
+  font-size: 19px;
+}
+.sessionDetails dl {
+  margin: 16px 0 0;
+}
+.sessionDetails dl div,
+.sessionDetails dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sessionDetails dl div {
+  border-top: 1px solid var(--line);
+  padding: 17px 0;
+  justify-content: space-between;
+}
+.sessionDetails dl div:last-child {
+  padding-bottom: 0;
+}
+.sessionDetails dt {
+  color: #626a80;
+}
+.sessionDetails dd {
+  font-weight: 650;
+  text-align: right;
+  margin: 0;
+}
+.studentCredentials {
+  overflow-wrap: anywhere;
+}
+.roster .hasLogin {
+  color: var(--accent);
+}

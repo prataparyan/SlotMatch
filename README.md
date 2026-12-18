@@ -45,6 +45,14 @@ The [schema](prisma/schema.prisma) connects users to drives through ownership or
 
 Passwords are hashed with scrypt. Sessions use a seven-day HttpOnly cookie and a token digest in PostgreSQL. For demos, use synthetic student data.
 
+### Student logins
+
+As the drive owner, open **Students**, click the key beside a student and choose **Create student login**. Give that student the generated username and password privately. The password appears once. Use **Revoke student login** to invalidate it and any active sessions. You can then issue a replacement.
+
+Students use the usual sign-in page. They see only their own topic, mentor and 30-minute session in the optimized schedule, or their waitlist status. Schedule changes appear on focus and every 15 seconds while the page is visible. The greedy comparison is for organizers only.
+
+Each student login is tied to one drive and roster entry. Rematching keeps it active. Removing the entry or changing its ID or name revokes the login, including during CSV replacement. Issue a fresh login after a name correction.
+
 ### Using an existing PostgreSQL database
 
 Copy [`.env.example`](.env.example) to `.env` and set `DATABASE_URL` to a dedicated PostgreSQL database. The user must be able to apply migrations. Restart the app. Changing the URL selects a different database and does not copy existing data. Keep credentials out of Git and maintain separate database backups.
@@ -82,9 +90,10 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
 | `PUT /api/drives/:id` | Replace a roster by sending the name, students, slots and current version |
+| `POST /api/drives/:id/student-login` | As owner, send studentId, version and action (`create` or `revoke`) |
 | `PUT /api/drives/:id/members` | As owner, send a username, current version and role (`VIEWER`, `COORDINATOR` or `REMOVE`) |
 
-Authenticated clients can call `POST /api/schedule` to preview a roster without saving it. The response contains greedy and optimized plans, each with matches and waiting records, plus the edge count.
+Organizer accounts can call `POST /api/schedule` to preview a roster without saving it. The response contains greedy and optimized plans, each with matches and waiting records, plus the edge count.
 
 ```json
 {

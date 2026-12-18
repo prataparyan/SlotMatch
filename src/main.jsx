@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   CalendarDays,
+  KeyRound,
   Users,
   UserRoundCheck,
   FolderOpen,
@@ -28,6 +29,7 @@ import {
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/space-grotesk';
 import { useDialog, csv } from './utils.js';
+import { StudentLoginPanel } from './Student.jsx';
 import { Workspace, DrivePanel, SharePanel } from './Workspace.jsx';
 import { times, clock, initials, topics, loadCSV } from './data.js';
 import './style.css';
@@ -42,6 +44,7 @@ const pages = [
 ];
 const titles = {
   student: 'Student availability',
+  login: 'Student login',
   mentor: 'Add mentor slots',
   slot: 'Interview slot',
   compare: 'Matching comparison',
@@ -237,14 +240,26 @@ function App({ data, workspace }) {
                   )}
                 </td>
                 <td>
-                  <button
-                    hidden={!editable}
-                    aria-label={'Edit ' + s.name}
-                    className="icon"
-                    onClick={() => open('student', s)}
-                  >
-                    <Pencil />
-                  </button>
+                  <div className="row">
+                    {data.role === 'OWNER' && (
+                      <button
+                        className={s.login ? 'icon hasLogin' : 'icon'}
+                        aria-label={'Student login for ' + s.name}
+                        title={s.login ? 'Manage student login' : 'Create student login'}
+                        onClick={() => open('login', s)}
+                      >
+                        <KeyRound />
+                      </button>
+                    )}
+                    <button
+                      hidden={!editable}
+                      aria-label={'Edit ' + s.name}
+                      className="icon"
+                      onClick={() => open('student', s)}
+                    >
+                      <Pencil />
+                    </button>
+                  </div>
                 </td>
               </tr>
             );
@@ -568,6 +583,9 @@ function App({ data, workspace }) {
       </main>
       {dialog && (
         <Dialog title={kind === 'confirmMentor' ? item[0].mentor : titles[kind]} close={close}>
+          {kind === 'login' && data.role === 'OWNER' && (
+            <StudentLoginPanel student={item} workspace={workspace} close={close} />
+          )}
           {kind === 'compare' && result && (
             <>
               <p>

@@ -2,6 +2,7 @@ import express from 'express';
 import { requireInput as check } from '../runtime.mjs';
 import { schedule } from '../schedule.mjs';
 import { handle, installAuth } from './auth.mjs';
+import { studentSession, changeStudentLogin } from './student.mjs';
 import {
   httpError,
   listDrives,
@@ -33,7 +34,13 @@ export function api(db) {
   });
   installAuth(app, db);
   app.get('/api/session', async (req, res) => {
+    if (req.user.studentOnly) return res.json(await studentSession(db, req.user));
     res.json({ username: req.user.username, drives: await listDrives(db, req.user.id) });
+  });
+  app.use('/api', (req, res, next) => {
+    if (req.user.studentOnly)
+      throw httpError(403, 'Student accounts can only view their own session.');
+    next();
   });
   app.post('/api/schedule', async (req, res) => res.json(await schedule(req.body || {})));
   app.post('/api/drives', async (req, res) => {
@@ -53,6 +60,9 @@ export function api(db) {
   app.put('/api/drives/:id', async (req, res) =>
     res.json(await updateDrive(db, req.params.id, req.user.id, req.body)),
   );
+  app.post('/api/drives/:id/student-login', async (req, res) => {
+    res.json(await changeStudentLogin(db, req.params.id, req.user.id, req.body || {}));
+  });
   app.put('/api/drives/:id/members', async (req, res) => {
     const username = handle(req.body?.username);
     res.json(await shareDrive(db, req.params.id, req.user.id, { ...req.body, username }));
