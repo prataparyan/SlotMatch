@@ -367,6 +367,8 @@ export function College({ workspace, initial }) {
         {error && <button onClick={load}>Retry</button>}
       </div>
     );
+  if (workspace.isolated && !college)
+    return <div className="empty">Only your college owner can manage rosters and companies.</div>;
   if (mode !== 'dashboard')
     return (
       <ImportForm
@@ -425,26 +427,28 @@ export function College({ workspace, initial }) {
             College placements
           </div>
           <h1>{college.name}</h1>
-          <div className="row campusSelect">
-            <select
-              aria-label="Switch college"
-              value={college.id}
-              disabled={busy}
-              onChange={(e) =>
-                run(async () => show(await workspace.campus('campuses/' + e.target.value)))
-              }
-            >
-              {list.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.code}
-                </option>
-              ))}
-            </select>
-            <button className="textAction" disabled={busy} onClick={() => setMode('new')}>
-              <Plus />
-              Add college
-            </button>
-          </div>
+          {!workspace.isolated && (
+            <div className="row campusSelect">
+              <select
+                aria-label="Switch college"
+                value={college.id}
+                disabled={busy}
+                onChange={(e) =>
+                  run(async () => show(await workspace.campus('campuses/' + e.target.value)))
+                }
+              >
+                {list.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+              <button className="textAction" disabled={busy} onClick={() => setMode('new')}>
+                <Plus />
+                Add college
+              </button>
+            </div>
+          )}
         </div>
         <div className="actions">
           <button aria-label="Refresh college" disabled={busy} onClick={load}>

@@ -191,6 +191,14 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       assert.equal((await student('GET', 'session')).student.slot, null);
       drive = await owner('PUT', url, { ...drive, slots: before });
       assert.deepEqual(await student('GET', 'session'), session);
+      const newPassword = randomUUID();
+      await student('POST', 'change-password', { currentPassword: password, newPassword });
+      assert.deepEqual(await student('GET', 'session'), session);
+      await student('POST', 'logout', {});
+      await student('POST', 'login', creds, 401);
+      creds.password = newPassword;
+      await student('POST', 'login', creds);
+      assert.deepEqual(await student('GET', 'session'), session);
       await owner('POST', route, { ...request, action: 'revoke', version: drive.version });
       drive = await owner('GET', url);
       assert(!drive.students[0].login);

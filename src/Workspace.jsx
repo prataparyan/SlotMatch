@@ -14,7 +14,10 @@ import {
 import { api } from './utils.js';
 import { StudentAccess, Placements } from './CampusStudent.jsx';
 import { StudentHome } from './Student.jsx';
+import { PasswordButton } from './PasswordButton.jsx';
 import { demo } from './data.js';
+import { campuses } from './collegeDirectory.js';
+import { campusOwner } from './campusOwner.js';
 
 const roleName = { OWNER: 'Owner', COORDINATOR: 'Coordinator', VIEWER: 'Viewer' };
 export function roster({ students, slots, name, sample }) {
@@ -33,8 +36,9 @@ function legacy() {
   return null;
 }
 
-function SignIn({ connect, expired }) {
+function SignIn({ connect, expired, isolated }) {
   const [campus, setCampus] = useState('');
+  const [code, selectCode] = useState('');
   const [register, setRegister] = useState(false);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -93,15 +97,45 @@ function SignIn({ connect, expired }) {
             <p>
               {register
                 ? 'Your account starts with a sample interview drive.'
-                : 'Use your organizer or issued student username.'}
+                : isolated
+                  ? 'Choose your college and use your organizer or issued student login.'
+                  : 'Use your organizer or issued student username.'}
             </p>
             {expired && <p className="alert">Your session ended. Please sign in again.</p>}
             <form onSubmit={submit} key={String(register)}>
+              {isolated && (
+                <label>
+                  College
+                  <select
+                    required
+                    name="college"
+                    value={code}
+                    onChange={(e) => {
+                      selectCode(e.target.value);
+                      setError('');
+                    }}
+                  >
+                    <option value="">Select your college</option>
+                    {campuses.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code === 'JIIT-NOIDA' ? 'JIIT Noida' : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Username
                 <input
                   required
                   name="username"
+                  onChange={(e) => {
+                    if (!isolated || register) return;
+                    const owner = campuses.find(
+                      (c) => campusOwner(c.code) === e.target.value.trim().toLowerCase(),
+                    );
+                    if (owner) selectCode(owner.code);
+                  }}
                   minLength={3}
                   maxLength={32}
                   pattern="[a-zA-Z0-9_]+"
@@ -160,6 +194,7 @@ function SignIn({ connect, expired }) {
 }
 
 export function Workspace({ children }) {
+  const [isolated, setIsolated] = useState(false);
   const [account, setAccount] = useState(null),
     [drive, setDrive] = useState(null);
   const [error, setError] = useState(''),
@@ -191,6 +226,7 @@ export function Workspace({ children }) {
     try {
       const session = await api('session');
       if (token !== epoch.current) return;
+      setIsolated(!!session.isolated);
       if (!session.username) {
         reset(false);
         return;
@@ -225,7 +261,11 @@ export function Workspace({ children }) {
       try {
         const session = await api('session');
         if (cancelled || token !== epoch.current) return;
-        if (session.username !== account.username || session.role !== account.role) {
+        if (
+          session.username !== account.username ||
+          session.role !== account.role ||
+          session.campusCode !== account.campusCode
+        ) {
           reset(true);
           return;
         }
@@ -252,7 +292,7 @@ export function Workspace({ children }) {
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [drive, account?.username, account?.role]);
+  }, [drive, account?.username, account?.role, account?.campusCode]);
 
   if (error)
     return (
@@ -267,13 +307,18 @@ export function Workspace({ children }) {
         Opening SlotMatch…
       </div>
     );
-  if (!account.username) return <SignIn connect={connect} expired={expired} />;
+  if (!account.username) return <SignIn connect={connect} expired={expired} isolated={isolated} />;
   async function logout() {
     await send('logout', 'POST', {});
     reset(false);
   }
-  if (account.student?.placements) return <Placements student={account.student} logout={logout} />;
-  if (account.role === 'STUDENT') return <StudentHome student={account.student} logout={logout} />;
+  function changePassword(currentPassword, newPassword) {
+    return send('change-password', 'POST', { currentPassword, newPassword });
+  }
+  if (account.role === 'STUDENT') {
+    const Dashboard = account.student.placements ? Placements : StudentHome;
+    return <Dashboard student={account.student} logout={logout} changePassword={changePassword} />;
+  }
   if (!drive) return <div role="status">Opening drive…</div>;
   async function send(path, method, payload) {
     try {
@@ -291,12 +336,14 @@ export function Workspace({ children }) {
   }
   const target = 'drives/' + drive.id;
   const controls = {
+    isolated,
     username: account.username,
     campus: send,
-    old,
+    old: isolated ? null : old,
     create,
     refresh: connect,
     logout,
+    changePassword,
     studentLogin: async (studentId, action) => {
       const result = await send(target + '/student-login', 'POST', {
         studentId,
@@ -341,7 +388,10 @@ export function DrivePanel({ workspace, drive }) {
   return (
     <div className="drivePanel">
       <div className="userRow">
-        <b>@{workspace.username}</b>
+        <div>
+          <b>@{workspace.username}</b>
+          <PasswordButton changePassword={workspace.changePassword} disabled={busy} />
+        </div>
         <button onClick={() => run(workspace.logout)} disabled={busy}>
           <LogOut />
           Sign out

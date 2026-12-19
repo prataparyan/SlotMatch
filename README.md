@@ -54,6 +54,22 @@ Student registration uses college rosters. Importing a standalone timetable does
 
 Each [example workbook](examples/colleges) belongs to one campus and has a separate interview slot file. Under **College**, switch to the intended campus before choosing **Update roster** or **Add company**. Use the campus-specific download beside each file picker. Each file must contain one worksheet and a matching `college_code` on every row, including application and slot rows. Wrong or mixed codes reject the entire upload. Eligibility, student accounts, employers and schedules stay scoped to the selected college. The setup uses synthetic data and email verification remains off.
 
+### Separate local databases and owners
+
+For the three-campus demo, create the three rosters above and stop the local server. Run `npm run split:colleges -- your_username /absolute/path/to/new-private-folder` once, then `npm start`. The migration requires the existing owner of all three colleges, no extra organizers and no shared drives. It preserves student logins and verifies the copied data before switching databases. Everyone signs in again after the switch.
+
+| Campus | Owner username | PostgreSQL database |
+| --- | --- | --- |
+| Noida | `noida_owner` | `slotmatch_noida` |
+| Guna | `guna_owner` | `slotmatch_guna` |
+| Solan | `solan_owner` | `slotmatch_solan` |
+
+Noida keeps the original organizer password and standalone drives. Guna and Solan get independent random passwords saved in separate files in the new private folder. Move those credentials to a password manager and remove the files. Never commit credentials or database files.
+
+Each database has its own PostgreSQL role, users, sessions, students, drives and assignments. They run on one local PostgreSQL instance. The shared entry page lists the three campus names. After sign-in, the selected database verifies the session on every request. College management is limited to that campus, and sharing is local to its own accounts.
+
+The active cluster is in `.slotmatch/campuses/`. Keep `.slotmatch/campuses.enabled` with it. The previous `.slotmatch/pgdata/` is an offline snapshot and receives no further changes. The split applies to the local demo only. Setting `DATABASE_URL` selects the existing single-database configuration.
+
 ### Import your own sheets
 
 **College → Add a college** accepts a CSV or the first worksheet in an XLSX file. Each upload supports up to 2,000 rows and 1 MB per file. Download examples next to each file chooser. Use one record per enrollment ID, text cells for IDs with leading zeroes, and half-hour times such as `09:00` and `09:30`.
@@ -84,6 +100,12 @@ Use **My drives** to switch drives, create a blank drive or sign out. To try sha
 The [schema](prisma/schema.prisma) connects users to drives through ownership or membership. Each drive has its own students, mentors and slots. Unique constraints prevent assigning a student or slot twice within a matching strategy. Each edit saves the roster and both plans in one transaction. If two editors submit the same drive version, one succeeds and the other receives an HTTP 409. Select **Reload latest** before applying the second edit again.
 
 Passwords are hashed with scrypt. Sessions use a seven-day HttpOnly cookie and a token digest in PostgreSQL. For demos, use synthetic student data.
+
+### Change your password
+
+Organizers can open **My drives → Change password**. Students with a college account or an issued login can choose **Change password** beside **Sign out**. Enter the current password, type a different password of 10–128 characters twice, and choose **Save password**. This keeps the current browser signed in and ends other sessions for that account. An issued password or a saved setup password stops working after you change it.
+
+The authenticated endpoint `POST /api/change-password` accepts `currentPassword` and `newPassword`. The session identifies the user and college. The server updates the password hash, replaces the current session cookie and invalidates other sessions in one transaction.
 
 ### Issued logins for standalone drives
 

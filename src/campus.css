@@ -31,7 +31,7 @@
 .campusAccess p {
   margin-bottom: 12px;
 }
-.campusAccess select,
+.loginForm select,
 .campusSelect select,
 .employer select {
   font: inherit;
@@ -43,7 +43,7 @@
   padding: 11px;
   max-width: 100%;
 }
-.campusAccess select {
+.loginForm select {
   width: 100%;
   min-width: 0;
   text-overflow: ellipsis;

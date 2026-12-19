@@ -3,12 +3,12 @@ import {
   ArrowRight,
   GraduationCap,
   CheckCircle2,
-  LogOut,
   CalendarDays,
   Building2,
   Clock3,
 } from 'lucide-react';
 import { api } from './utils.js';
+import { StudentNav } from './Student.jsx';
 import { namedCampus } from './collegeDirectory.js';
 import { clock, times } from './data.js';
 
@@ -267,7 +267,7 @@ export function StudentAccess({ connect, initial, back }) {
   );
 }
 
-export function Placements({ student, logout }) {
+export function Placements({ student, logout, changePassword }) {
   const { placements, eligible, name, college, id } = student;
   const [filter, setFilter] = useState('all'),
     [error, setError] = useState('');
@@ -281,18 +281,7 @@ export function Placements({ student, logout }) {
   );
   return (
     <>
-      <nav>
-        <div className="wrap studentNav">
-          <div className="brand">
-            <img src="/mark.svg" alt="" />
-            SlotMatch
-          </div>
-          <button onClick={() => logout().catch((e) => setError(e.message))}>
-            <LogOut />
-            Sign out
-          </button>
-        </div>
-      </nav>
+      <StudentNav logout={logout} changePassword={changePassword} onError={setError} />
       <main className="wrap myPlacements">
         {error && <p className="alert">{error}</p>}
         <div className="campusHeading">

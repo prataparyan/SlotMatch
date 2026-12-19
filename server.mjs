@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { api } from './backend/api.mjs';
 import { database } from './backend/database.mjs';
+import { campusDatabases, isSplit } from './backend/campusDatabases.mjs';
 import { start } from './runtime.mjs';
 if (existsSync('.env')) process.loadEnvFile('.env');
 const port = Number(process.env.PORT || 4210);
@@ -10,7 +11,9 @@ if (!process.env.DATABASE_URL && process.env.NODE_ENV === 'production') {
 console.log(
   'Preparing ' + (process.env.DATABASE_URL ? 'configured' : 'project-local') + ' PostgreSQL…',
 );
-const db = await database({ url: process.env.DATABASE_URL });
+const split = !process.env.DATABASE_URL && isSplit();
+const db = split ? await campusDatabases() : await database({ url: process.env.DATABASE_URL });
+if (split) console.log('Separate Noida, Guna and Solan databases ready.');
 try {
   const server = await start(api(db.prisma), port, 'SlotMatch');
   server.on('close', () => db.close());

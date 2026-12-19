@@ -19,7 +19,7 @@ async function freePort() {
   });
 }
 
-async function localPostgres(folder) {
+export async function localPostgres(folder) {
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const databaseDir = join(folder, 'pgdata');

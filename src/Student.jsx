@@ -1,25 +1,35 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Clock3, KeyRound, LogOut, UserRound, BookOpen } from 'lucide-react';
 import { times, clock } from './data.js';
+import { PasswordButton } from './PasswordButton.jsx';
 
-export function StudentHome({ student, logout }) {
+export function StudentNav({ logout, changePassword, onError }) {
+  return (
+    <nav>
+      <div className="wrap studentNav">
+        <div className="brand">
+          <img src="/mark.svg" alt="" />
+          SlotMatch
+        </div>
+        <div className="row">
+          <PasswordButton changePassword={changePassword} />
+          <button onClick={() => logout().catch((err) => onError(err.message))}>
+            <LogOut />
+            Sign out
+          </button>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+export function StudentHome({ student, logout, changePassword }) {
   const { name, id, drive, topic, slot } = student;
   const [error, setError] = useState('');
   const end = slot && times[(times.indexOf(slot.time) + 1) % times.length];
   return (
     <>
-      <nav>
-        <div className="wrap studentNav">
-          <div className="brand">
-            <img src="/mark.svg" alt="" />
-            SlotMatch
-          </div>
-          <button onClick={() => logout().catch((err) => setError(err.message))}>
-            <LogOut />
-            Sign out
-          </button>
-        </div>
-      </nav>
+      <StudentNav logout={logout} changePassword={changePassword} onError={setError} />
       <main className="appointment">
         {error && (
           <p className="alert" role="alert">

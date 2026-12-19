@@ -275,6 +275,67 @@ nav > .studentNav {
   justify-content: space-between;
   padding-block: 12px;
 }
+.userRow > div {
+  min-width: 0;
+}
+.userRow .passwordButton {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  padding: 5px 0;
+  gap: 6px;
+}
+.userRow .passwordButton svg {
+  width: 15px;
+  height: 15px;
+}
+.userRow .passwordButton:hover {
+  text-decoration: underline;
+}
+.passwordField > div {
+  position: relative;
+}
+.passwordField input:not([type='checkbox']) {
+  padding-right: 48px;
+}
+.passwordField button {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+}
+.passwordDialog small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+}
+.passwordDialog [role='status'] {
+  display: flex;
+  gap: 10px;
+}
+.passwordDialog [role='status'] svg {
+  color: #087c63;
+  flex-shrink: 0;
+}
+@media (max-width: 525px) {
+  .studentNav .row {
+    gap: 6px;
+  }
+  .studentNav button {
+    padding: 9px;
+  }
+  .studentNav .passwordButton svg,
+  .studentNav .row button:last-child svg {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .studentNav .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
 .appointment {
   width: min(92%, 600px);
   margin: clamp(38px, 9vh, 100px) auto;
