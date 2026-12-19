@@ -11,6 +11,7 @@ import {
   listDrives,
   prepareDrive,
   createDrive,
+  deleteDrive,
   getDrive,
   shareDrive,
   updateDrive,
@@ -129,6 +130,9 @@ function campusRoutes(db, isolated) {
   );
   app.put('/api/drives/:id', async (req, res) =>
     res.json(await updateDrive(db, req.params.id, req.user.id, req.body)),
+  );
+  app.delete('/api/drives/:id', async (req, res) =>
+    res.json(await deleteDrive(db, req.params.id, req.user.id, req.body?.version)),
   );
   app.post('/api/drives/:id/student-login', async (req, res) => {
     res.json(await changeStudentLogin(db, req.params.id, req.user.id, req.body || {}));

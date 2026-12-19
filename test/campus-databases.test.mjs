@@ -35,9 +35,15 @@ test(
       server = api(db.prisma).listen(0, '127.0.0.1');
       await once(server, 'listening');
     };
-    const fetchApi = async (path, body, cookie = '', status = 200) => {
+    const fetchApi = async (
+      path,
+      body,
+      cookie = '',
+      status = 200,
+      method = body ? 'POST' : 'GET',
+    ) => {
       const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
-        method: body ? 'POST' : 'GET',
+        method,
         headers: { cookie, 'Content-Type': 'application/json' },
         body: body && JSON.stringify(body),
       });
@@ -110,6 +116,7 @@ test(
         if (a !== b) {
           await fetchApi('campuses/' + b.id, undefined, a.cookie, 403);
           await fetchApi('drives/' + b.drive, undefined, a.cookie, 404);
+          await fetchApi('drives/' + b.drive, { version: 1 }, a.cookie, 403, 'DELETE');
           const spoof = a.cookie.replace(a.code, b.code);
           assert.equal((await fetchApi('session', undefined, spoof)).data.username, null);
           await fetchApi('campuses', undefined, spoof, 401);
@@ -215,6 +222,23 @@ test(
           (await fetchApi('session', undefined, signedIn.cookie)).data.student,
           oldStudent,
         );
+      },
+    );
+    await t.test(
+      'deleting the only Guna drive leaves the other campus databases intact',
+      async () => {
+        const guna = loggedIn.find((x) => x.code === 'JUIT-GUNA');
+        const version = (await fetchApi('drives/' + guna.drive, undefined, guna.cookie)).data
+          .version;
+        await fetchApi('drives/' + guna.drive, { version }, guna.cookie, 200, 'DELETE');
+        for (const campus of loggedIn) {
+          const result = (await fetchApi('campuses/' + campus.id, undefined, campus.cookie)).data;
+          assert.equal(result.students.length, 5);
+          assert.deepEqual(
+            result.drives.map((d) => d.id),
+            campus === guna ? [] : [campus.drive],
+          );
+        }
       },
     );
     for (const { code, cookie } of loggedIn) {

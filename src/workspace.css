@@ -152,6 +152,82 @@
   max-height: 225px;
   overflow: auto;
 }
+.driveRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.driveRow .full {
+  margin: 0;
+  min-width: 0;
+}
+.deleteDrive {
+  color: #b02846;
+  background: transparent;
+  border-color: transparent;
+  padding: 10px 8px;
+  gap: 5px;
+  font-size: 13px;
+}
+.deleteDrive:hover,
+.deleteDialog header span {
+  background: #fff0f3;
+  color: #b02846;
+}
+.deleteDialog {
+  overflow-wrap: anywhere;
+}
+.deleteDialog header {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.deleteDialog header span {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  flex: 0 0 40px;
+  height: 40px;
+}
+.deleteDialog .foot {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.deleteConfirm {
+  color: white;
+  background: #bc2746;
+  border-color: transparent;
+}
+.deleteConfirm:hover {
+  color: white;
+  background: #9f1e39;
+}
+.emptyDrives {
+  max-width: 500px;
+  margin: 50px auto;
+  padding: 24px;
+}
+.driveToast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: white;
+  width: max-content;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 390px) {
+  .deleteDialog .foot button {
+    width: 100%;
+  }
+}
 .drivePanel form,
 .legacy,
 .accessRow {

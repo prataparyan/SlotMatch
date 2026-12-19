@@ -101,6 +101,12 @@ The [schema](prisma/schema.prisma) connects users to drives through ownership or
 
 Passwords are hashed with scrypt. Sessions use a seven-day HttpOnly cookie and a token digest in PostgreSQL. For demos, use synthetic student data.
 
+### Delete a drive
+
+Open **My drives** and choose **Delete** beside a drive you own. Check the drive name, then choose **Cancel** or **Delete permanently**. Export any records you need first. Deletion cannot be undone. If someone edits the drive during confirmation, reopen **My drives** to review the new version.
+
+Deleting a drive removes its applications, timetable, interview slots, assignments and shared access. College enrollments, registered student accounts and other drives remain intact. Logins issued exclusively for a standalone drive stop working. If you delete your last drive, you can still create a drive or open **College**.
+
 ### Change your password
 
 Organizers can open **My drives → Change password**. Students with a college account or an issued login can choose **Change password** beside **Sign out**. Enter the current password, type a different password of 10–128 characters twice, and choose **Save password**. This keeps the current browser signed in and ends other sessions for that account. An issued password or a saved setup password stops working after you change it.
@@ -154,6 +160,7 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
 | `PUT /api/drives/:id` | Replace a roster by sending the name, students, slots and current version |
+| `DELETE /api/drives/:id` | As owner, send the current `version` to permanently delete just this drive |
 | `POST /api/drives/:id/student-login` | As owner, send studentId, version and action (`create` or `revoke`) |
 | `PUT /api/drives/:id/members` | As owner, send a username, current version and role (`VIEWER`, `COORDINATOR` or `REMOVE`) |
 

@@ -103,6 +103,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
   await t.test('owner-controlled sharing and read-only access', async () => {
     await grant('VIEWER');
     assert.equal((await peer('GET', url)).role, 'VIEWER');
+    await peer('DELETE', url, { version: drive.version }, 403);
     await peer('PUT', url, drive, 403);
     await peer(
       'PUT',
@@ -111,6 +112,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       403,
     );
     await grant('COORDINATOR');
+    await peer('DELETE', url, { version: drive.version }, 403);
   });
   await t.test('cancellation persists and outdated edits cannot overwrite it', async () => {
     const change = {
@@ -173,6 +175,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       await student('POST', 'drives', demo, 403);
       await student('POST', 'schedule', demo, 403);
       await student('PUT', url, drive, 403);
+      await student('DELETE', url, { version: drive.version }, 403);
       await student('POST', route, request, 403);
       await student(
         'PUT',
@@ -233,4 +236,43 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     await visitor('POST', 'login', { username: 'owner', password });
     assert.deepEqual(await visitor('GET', url), drive);
   });
+  await t.test(
+    'deletion requires the owner and the exact version, and revokes issued logins',
+    async () => {
+      const student = client();
+      const granted = await visitor('PUT', url + '/members', {
+        username: 'peer',
+        role: 'VIEWER',
+        version: drive.version,
+      });
+      const issued = await visitor('POST', url + '/student-login', {
+        version: granted.version,
+        studentId: 'ST-101',
+        action: 'create',
+      });
+      await student('POST', 'login', { username: issued.username, password: issued.password });
+      const version = issued.version;
+      await owner('DELETE', url, { version }, 401);
+      await visitor('DELETE', url, {}, 400);
+      await visitor('DELETE', url, { version: granted.version }, 409);
+      assert.equal((await student('GET', 'session')).student.id, 'ST-101');
+      assert.equal((await peer('GET', url)).version, version);
+
+      const keep = (await visitor('GET', 'session')).drives.find((d) => d.id !== drive.id);
+      const before = await visitor('GET', 'drives/' + keep.id);
+      assert.deepEqual(await visitor('DELETE', url, { version }), { ok: true });
+      await visitor('GET', url, undefined, 404);
+      await peer('GET', url, undefined, 404);
+      assert.equal((await student('GET', 'session')).username, null);
+      assert.equal(await db.prisma.user.count({ where: { username: issued.username } }), 0);
+      for (const table of ['student', 'mentor', 'slot', 'membership', 'assignment']) {
+        assert.equal(await db.prisma[table].count({ where: { driveId: drive.id } }), 0);
+      }
+      assert.deepEqual(await visitor('GET', 'drives/' + keep.id), before);
+      await visitor('DELETE', 'drives/' + keep.id, { version: keep.version });
+      assert.deepEqual((await visitor('GET', 'session')).drives, []);
+      await visitor('POST', 'drives', { name: 'Fresh start', students: [], slots: [] }, 201);
+      assert.equal((await visitor('GET', 'session')).drives.length, 1);
+    },
+  );
 });

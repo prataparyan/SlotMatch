@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   Check,
@@ -10,8 +11,9 @@ import {
   Database,
   Upload,
   UsersRound,
+  Trash2,
 } from 'lucide-react';
-import { api } from './utils.js';
+import { api, useDialog } from './utils.js';
 import { StudentAccess, Placements } from './CampusStudent.jsx';
 import { StudentHome } from './Student.jsx';
 import { PasswordButton } from './PasswordButton.jsx';
@@ -202,9 +204,16 @@ export function Workspace({ children }) {
   const [changed, setChanged] = useState(false),
     [old, setOld] = useState(legacy);
   const [generation, key] = useState(0);
+  const [deleted, setDeleted] = useState('');
   const epoch = useRef(0);
+  useEffect(() => {
+    if (!deleted) return;
+    const timer = setTimeout(() => setDeleted(''), 4500);
+    return () => clearTimeout(timer);
+  }, [deleted]);
   function reset(reason) {
     epoch.current++;
+    setDeleted('');
     setDrive(null);
     setAccount({ username: null });
     setChanged(false);
@@ -217,7 +226,7 @@ export function Workspace({ children }) {
     setDrive(record);
     setChanged(false);
     setError('');
-    history.replaceState(null, '', '#' + record.id);
+    history.replaceState(null, '', record ? '#' + record.id : location.pathname);
     if (remount) key((n) => n + 1);
   }
   async function connect() {
@@ -240,7 +249,7 @@ export function Workspace({ children }) {
       }
       const active =
         session.drives.find((d) => d.id === location.hash.slice(1)) || session.drives[0];
-      const record = await api('drives/' + active.id);
+      const record = active ? await api('drives/' + active.id) : null;
       if (token !== epoch.current) return;
       setAccount(session);
       setExpired(false);
@@ -253,7 +262,7 @@ export function Workspace({ children }) {
     connect();
   }, []);
   useEffect(() => {
-    if (!drive && account?.role !== 'STUDENT') return;
+    if (!account?.username) return;
     let cancelled = false;
     async function refresh() {
       if (document.hidden) return;
@@ -273,9 +282,12 @@ export function Workspace({ children }) {
           setAccount(session);
           return;
         }
+        if (!drive) {
+          if (session.drives.length) await connect();
+          return;
+        }
         const current = session.drives.find((d) => d.id === drive.id);
         if (!current) {
-          setDrive(null);
           await connect();
           return;
         }
@@ -319,7 +331,6 @@ export function Workspace({ children }) {
     const Dashboard = account.student.placements ? Placements : StudentHome;
     return <Dashboard student={account.student} logout={logout} changePassword={changePassword} />;
   }
-  if (!drive) return <div role="status">Opening drive…</div>;
   async function send(path, method, payload) {
     try {
       return await api(path, method, payload);
@@ -334,7 +345,7 @@ export function Workspace({ children }) {
     display(record, true);
     if (data === old) setOld(null);
   }
-  const target = 'drives/' + drive.id;
+  const target = drive && 'drives/' + drive.id;
   const controls = {
     isolated,
     username: account.username,
@@ -357,6 +368,11 @@ export function Workspace({ children }) {
       return result;
     },
     list: async () => (await send('session')).drives,
+    deleteDrive: async ({ id, version, name }) => {
+      await send('drives/' + id, 'DELETE', { version });
+      await connect();
+      setDeleted(name);
+    },
     open: async (id) => display(await send('drives/' + id), true),
     save: async (data) =>
       display(await send(target, 'PUT', { ...roster(data), version: drive.version })),
@@ -364,11 +380,81 @@ export function Workspace({ children }) {
       display(await send(target + '/members', 'PUT', { username, role, version: drive.version })),
     changed,
   };
-  return <React.Fragment key={generation}>{children(drive, controls)}</React.Fragment>;
+  return (
+    <React.Fragment key={generation}>
+      {children(drive, controls)}
+      {deleted && (
+        <div className="driveToast" role="status">
+          <Check /> Deleted “{deleted}”
+        </div>
+      )}
+    </React.Fragment>
+  );
+}
+
+function DeleteDriveDialog({ drive, close, onDelete }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const dialog = useDialog(() => {
+    if (!busy) close();
+  });
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onDelete(drive);
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog {...dialog} aria-labelledby="deleteTitle" aria-describedby="deleteDetails">
+      <div className="dialog deleteDialog">
+        <header>
+          <span>
+            <Trash2 />
+          </span>
+          <h2 id="deleteTitle">Delete “{drive.name}”?</h2>
+        </header>
+        <div id="deleteDetails">
+          {drive.company && (
+            <strong>
+              {drive.company.name} · {drive.company.college.code}
+              {drive.interviewDate && ' · ' + drive.interviewDate}
+            </strong>
+          )}
+          <p>
+            {drive.company
+              ? 'Everyone will lose access to this drive. Its applications, interview slots and assignments will be permanently deleted.'
+              : 'This will permanently delete this drive’s student list, interview slots and assignments. Logins issued for this drive will stop working.'}
+          </p>
+          <p>College rosters, registered student accounts and other drives will stay intact.</p>
+          <strong>This action cannot be undone.</strong>
+        </div>
+        {error && (
+          <p role="alert" className="alert">
+            {error}
+          </p>
+        )}
+        <div className="foot">
+          <button autoFocus disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <button className="deleteConfirm" disabled={busy || !!error} onClick={confirm}>
+            <Trash2 />
+            {busy ? 'Deleting…' : 'Delete permanently'}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
 }
 
 export function DrivePanel({ workspace, drive }) {
   const [list, setList] = useState([]);
+  const [selected, setSelected] = useState(null);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   async function run(fn) {
@@ -399,22 +485,45 @@ export function DrivePanel({ workspace, drive }) {
       </div>
       <div className="driveList">
         {list.map((d) => (
-          <button
-            className="full"
-            key={d.id}
-            disabled={busy}
-            onClick={() => run(() => workspace.open(d.id))}
-          >
-            <span>
-              {d.name}
-              <small>
-                {roleName[d.role]} · @{d.owner}
-              </small>
-            </span>
-            {drive.id === d.id ? <Check /> : <ChevronRight />}
-          </button>
+          <div key={d.id} className="driveRow">
+            <button
+              className="full"
+              disabled={busy}
+              onClick={() => run(() => workspace.open(d.id))}
+            >
+              <span>
+                {d.name}
+                <small>
+                  {roleName[d.role]} · @{d.owner}
+                  {d.company && ' · ' + d.company.college.code}
+                  {d.interviewDate && ' · ' + d.interviewDate}
+                </small>
+              </span>
+              {drive?.id === d.id ? <Check /> : <ChevronRight />}
+            </button>
+            {d.role === 'OWNER' && (
+              <button
+                className="deleteDrive"
+                aria-label={'Delete drive ' + d.name}
+                title="Delete drive"
+                disabled={busy}
+                onClick={() => setSelected(d)}
+              >
+                <Trash2 /> Delete
+              </button>
+            )}
+          </div>
         ))}
       </div>
+      {selected &&
+        createPortal(
+          <DeleteDriveDialog
+            drive={selected}
+            onDelete={workspace.deleteDrive}
+            close={() => setSelected(null)}
+          />,
+          document.body,
+        )}
       <form
         onSubmit={(e) => {
           e.preventDefault();

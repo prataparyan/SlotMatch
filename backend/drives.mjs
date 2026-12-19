@@ -227,6 +227,49 @@ export async function updateDrive(db, id, userId, data) {
   );
 }
 
+export async function deleteDrive(db, id, ownerId, version) {
+  check(Number.isSafeInteger(version) && version > 0, 'Drive version required.');
+  const denied = () => httpError(403, 'Only the drive owner can delete this drive.');
+  const conflict = () =>
+    httpError(409, 'This drive changed. Reopen My drives and review it before deleting.');
+  return db.$transaction(async (tx) => {
+    const drive = await tx.drive.findFirst({
+      where: { id, ownerId },
+      select: {
+        version: true,
+        company: { select: { collegeId: true } },
+        students: { where: { loginId: { not: null } }, select: { loginId: true } },
+      },
+    });
+    if (!drive) throw denied();
+    if (drive.version !== version) throw conflict();
+
+    if (drive.company) {
+      // Match the college import lock order and invalidate any open placement forms.
+      const college = await tx.college.updateMany({
+        where: { id: drive.company.collegeId, ownerId },
+        data: { version: { increment: 1 } },
+      });
+      if (!college.count) throw denied();
+    }
+    // Foreign keys cascade to applications, memberships, students, mentors, slots and assignments.
+    const deleted = await tx.drive.deleteMany({ where: { id, ownerId, version } });
+    if (!deleted.count) throw conflict();
+    if (!drive.company && drive.students.length) {
+      // Only revoke standalone logins that lost their sole link to a student.
+      await tx.user.deleteMany({
+        where: {
+          id: { in: drive.students.map((student) => student.loginId) },
+          studentOnly: true,
+          studentRecord: null,
+          enrollment: null,
+        },
+      });
+    }
+    return { ok: true };
+  });
+}
+
 export async function shareDrive(db, id, userId, { username, role, version }) {
   check(['COORDINATOR', 'VIEWER', 'REMOVE'].includes(role), 'Invalid access level.');
   check(Number.isSafeInteger(version) && version > 0, 'Drive version required.');

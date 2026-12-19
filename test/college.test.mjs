@@ -199,6 +199,42 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       assert.equal((await get()).placements.length, 3);
     },
   );
+  await t.test(
+    'deleting a company drive keeps college logins, enrollments and other drives',
+    async () => {
+      const before = await owner(path);
+      const target = before.drives.find((d) => d.company === 'Company B');
+      const route = 'drives/' + target.id;
+      const request = { version: target.version };
+      const me = await get();
+      const remaining = me.placements.filter((p) => p.id !== target.id);
+      assert.equal(remaining.length, me.placements.length - 1);
+      await other(route, request, 403, 'DELETE');
+      await student(route, request, 403, 'DELETE');
+      await owner(route, { version: target.version + 1 }, 409, 'DELETE');
+      assert.deepEqual(await owner(path), before);
+      await owner(route, request, 200, 'DELETE');
+      const after = await owner(path);
+      assert.equal(after.version, before.version + 1);
+      assert.deepEqual(after.students, before.students);
+      assert.deepEqual(
+        after.drives,
+        before.drives.filter((d) => d.id !== target.id),
+      );
+      assert.deepEqual(await get(), { ...me, placements: remaining });
+      for (const table of ['application', 'student', 'mentor', 'slot', 'assignment']) {
+        assert.equal(await db.prisma[table].count({ where: { driveId: target.id } }), 0);
+      }
+      await student('logout', {});
+      await student('students/login', {
+        college: college.code,
+        by: 'id',
+        identifier: '20',
+        password,
+      });
+      assert.deepEqual(await get(), { ...me, placements: remaining });
+    },
+  );
   await t.test('exactly one simultaneous registration can claim a roster entry', async () => {
     const claim = {
       college: college.code,

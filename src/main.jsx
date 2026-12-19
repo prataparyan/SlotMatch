@@ -74,8 +74,8 @@ function Dialog({ close, title, children }) {
   );
 }
 function App({ data, workspace }) {
-  const editable = data.role !== 'VIEWER' && !data.fixed;
-  const [page, go] = useState('Schedule'),
+  const editable = !!data && data.role !== 'VIEWER' && !data.fixed;
+  const [page, go] = useState(data ? 'Schedule' : 'My drives'),
     [q, search] = useState(''),
     [mode, choose] = useState('optimized'),
     [waiting, wait] = useState(false);
@@ -96,8 +96,13 @@ function App({ data, workspace }) {
     search('');
     wait(false);
   };
-  const { students, slots } = data;
-  const { result } = data;
+  const { students = [], slots = [], result } = data || {};
+  const navigation = data
+    ? pages
+    : [
+        ['My drives', FolderOpen],
+        ['College', GraduationCap],
+      ];
   const plan = result?.[mode],
     count = plan?.matches.length ?? 0;
   const hours = group(slots.map((s) => s.time)).sort(),
@@ -297,14 +302,14 @@ function App({ data, workspace }) {
             SlotMatch
           </div>
           <div className="pages">
-            {pages.map(([p, Icon]) => (
+            {navigation.map(([p, Icon]) => (
               <button key={p} className={page === p ? 'current' : ''} onClick={() => changePage(p)}>
                 <Icon />
                 {p}
               </button>
             ))}
           </div>
-          <div className="status" title={'Signed in as @' + workspace.username}>
+          <div hidden={!data} className="status" title={'Signed in as @' + workspace.username}>
             <CloudCheck />
             {busy
               ? 'Saving…'
@@ -325,7 +330,7 @@ function App({ data, workspace }) {
               <Undo2 />
             </button>
           )}
-          <button className="picker" onClick={() => open('drives')}>
+          <button hidden={!data} className="picker" onClick={() => open('drives')}>
             <FolderOpen />
             My drives
           </button>
@@ -335,8 +340,14 @@ function App({ data, workspace }) {
         {page === 'College' ? (
           <College
             workspace={workspace}
-            initial={data.company && data.role === 'OWNER' ? data : null}
+            initial={data?.company && data.role === 'OWNER' ? data : null}
           />
+        ) : !data ? (
+          <section className="panel emptyDrives">
+            <h1>No drives yet</h1>
+            <p>Create a drive below or open College to manage placements.</p>
+            <DrivePanel workspace={workspace} drive={null} />
+          </section>
         ) : (
           <>
             {workspace.changed && (

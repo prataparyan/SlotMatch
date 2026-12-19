@@ -46,6 +46,8 @@ export function useDialog(onClose) {
     ref,
     onCancel: (e) => {
       e.preventDefault();
+      // Escape should dismiss only the topmost dialog, including React portals.
+      e.stopPropagation();
       onClose();
     },
     onClick: (e) => {
