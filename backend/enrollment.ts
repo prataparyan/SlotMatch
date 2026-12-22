@@ -77,7 +77,7 @@ export async function placementSession(db: PrismaClient, user: Pick<User, 'id' |
           topic: true,
           assignments: {
             where: { strategy: 'optimized' },
-            select: { slot: { select: { time: true, mentor: true } } },
+            select: { slot: { select: { time: true, mentor: true, date: true } } },
           },
         },
       },
@@ -91,10 +91,10 @@ export async function placementSession(db: PrismaClient, user: Pick<User, 'id' |
       id: d.id,
       drive: d.name,
       company: d.company!.name,
-      date: d.interviewDate,
+      date: slot?.date || d.interviewDate,
       topic: candidate?.topic ?? null,
       status: status === 'SHORTLISTED' ? (slot ? 'SCHEDULED' : 'WAITLISTED') : status,
-      slot,
+      slot: slot ? { time: slot.time, mentor: slot.mentor } : null,
     };
   });
   return {

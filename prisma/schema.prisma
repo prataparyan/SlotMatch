@@ -102,6 +102,7 @@ model Mentor {
 }
 
 model Slot {
+  date        String       @default("") @db.VarChar(10)
   driveId     String       @db.Uuid
   id          String       @db.VarChar(60)
   mentor      String       @db.VarChar(60)
@@ -115,7 +116,7 @@ model Slot {
 
   @@id([driveId, id])
   @@unique([driveId, position])
-  @@unique([driveId, mentor, time])
+  @@unique([driveId, mentor, date, time])
 }
 
 model Assignment {
@@ -133,6 +134,7 @@ model Assignment {
 }
 
 model College {
+  breakMinutes Int          @default(0)
   id          String       @id @default(uuid()) @db.Uuid
   name        String       @db.VarChar(80)
   code        String       @unique @db.VarChar(24)

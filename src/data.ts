@@ -6,8 +6,12 @@ export const times = Array.from(
   { length: 48 },
   (_, i) => String(i >> 1).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
 );
-export const clock = (t: string) =>
-  (Number(t.slice(0, 2)) % 12 || 12) + t.slice(2) + (Number(t.slice(0, 2)) >= 12 ? ' PM' : ' AM');
+export function clock(start: string): string {
+  const t = start.slice(-5);
+  const time =
+    (Number(t.slice(0, 2)) % 12 || 12) + t.slice(2) + (Number(t.slice(0, 2)) >= 12 ? ' PM' : ' AM');
+  return start.length > 5 ? start.slice(0, 10) + ' · ' + time : time;
+}
 export const initials = (name: string) =>
   name
     .split(/\s+/)

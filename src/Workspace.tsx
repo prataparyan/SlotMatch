@@ -417,9 +417,11 @@ export function Workspace({
         version,
       });
     },
-    save: async (data) => {
+    save: async (data, calendarVersion) => {
       const { id, version } = currentDrive();
-      display(await send<Drive>('drives/' + id, 'PUT', { ...roster(data), version }));
+      display(
+        await send<Drive>('drives/' + id, 'PUT', { ...roster(data), version, calendarVersion }),
+      );
     },
     share: async (username, role) => {
       const { id, version } = currentDrive();

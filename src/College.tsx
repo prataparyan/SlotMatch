@@ -1,11 +1,13 @@
 import {
   errorMessage,
+  slotStart,
   type CollegeDetails,
   type CollegeSummary,
   type CompanyDrive,
   type Drive,
   type PlacementStatus,
   type SchedulePreview,
+  type SheetRow,
 } from '../shared.ts';
 import type { WorkspaceActions, Action } from './workspaceTypes.ts';
 
@@ -31,6 +33,7 @@ import { csv } from './utils.ts';
 import { Status, dayLabel } from './CampusStudent.tsx';
 import { clock } from './data.ts';
 import { RescheduleDialog, type Review } from './RescheduleDialog.tsx';
+import { CollegeCalendar } from './CalendarCheck.tsx';
 import {
   exampleRoster,
   exampleApplications,
@@ -84,6 +87,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }: Imp
   const create = mode === 'new',
     company = mode === 'company';
   const [fixed, setFixed] = useState(drive?.fixed || false);
+  const [reuse, setReuse] = useState(false);
   const campus = !create && namedCampus(college?.code);
   function sample(kind: 'fixed' | 'students' | 'slots') {
     if (!campus || !college) return;
@@ -179,7 +183,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }: Imp
             </label>
           </div>
         )}
-        {campus && (
+        {campus && !reuse && (
           <div className="campusFileNote">
             Use one worksheet per file. Every row must have <strong>college_code</strong> set to{' '}
             <strong>{campus.code}</strong>.
@@ -200,8 +204,13 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }: Imp
                 />
               </label>
               <label>
-                Interview date (optional)
-                <input name="date" defaultValue={drive?.interviewDate || ''} type="date" />
+                Default interview date
+                <input
+                  name="date"
+                  required={reuse}
+                  defaultValue={drive?.interviewDate || ''}
+                  type="date"
+                />
               </label>
             </div>
             <label>
@@ -213,51 +222,78 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }: Imp
                 placeholder="Defaults to the company name"
               />
             </label>
-            <div className="tabs scheduleChoice">
-              <button
-                className={!fixed ? 'selected' : ''}
-                type="button"
-                onClick={() => setFixed(false)}
-              >
-                Auto-match
-              </button>
-              <button
-                className={fixed ? 'selected' : ''}
-                type="button"
-                onClick={() => setFixed(true)}
-              >
-                Already allocated
-              </button>
-            </div>
-            <FileInput
-              key={String(fixed)}
-              name="applications"
-              label={fixed ? 'Applications and allocations' : 'Applications and shortlist'}
-              example={fixed ? exampleAllocations : exampleApplications}
-              children={sample(fixed ? 'fixed' : 'students')}
-              info={
-                fixed
-                  ? 'Include enrollment_id, status, topic, mentor_id and start_time. Each assigned pair stays together.'
-                  : 'Include enrollment_id, status, topic and available_times. Separate times with |.'
-              }
-            />
-            {!fixed && (
-              <FileInput
-                name="slots"
-                label="Interview slots"
-                example={exampleSlots}
-                children={sample('slots')}
-                info="Include slot_id, mentor_id, topic and start_time. Use half-hour slots like 09:30."
-              />
+            {drive && drive.dates.length <= 1 && (
+              <label className="replaceCheck">
+                <input
+                  name="reuse"
+                  type="checkbox"
+                  checked={reuse}
+                  onChange={(e) => {
+                    setReuse(e.target.checked);
+                    setFixed(drive.fixed);
+                  }}
+                />
+                Use the saved applications and slots on this date. No upload needed.
+              </label>
             )}
-            <p>
-              Use Applied, Shortlisted or Not shortlisted. Leave status blank for a shortlist-only
-              file. Upload CSV or XLSX, up to 1 MB per sheet.
-            </p>
+            {!reuse && (
+              <>
+                <div className="tabs scheduleChoice">
+                  <button
+                    className={!fixed ? 'selected' : ''}
+                    type="button"
+                    onClick={() => setFixed(false)}
+                  >
+                    Auto-match
+                  </button>
+                  <button
+                    className={fixed ? 'selected' : ''}
+                    type="button"
+                    onClick={() => setFixed(true)}
+                  >
+                    Already allocated
+                  </button>
+                </div>
+                <FileInput
+                  key={String(fixed)}
+                  name="applications"
+                  label={fixed ? 'Applications and allocations' : 'Applications and shortlist'}
+                  example={fixed ? exampleAllocations : exampleApplications}
+                  children={sample(fixed ? 'fixed' : 'students')}
+                  info={
+                    fixed
+                      ? 'Include enrollment_id, status, topic, mentor_id and start_time. Each assigned pair stays together.'
+                      : 'Include enrollment_id, status, topic and available_times. Separate times with |.'
+                  }
+                />
+                {!fixed && (
+                  <FileInput
+                    name="slots"
+                    label="Interview slots"
+                    example={exampleSlots}
+                    children={sample('slots')}
+                    info="Include slot_id, mentor_id, topic and start_time. Use half-hour slots like 09:30."
+                  />
+                )}
+                <p>
+                  Pick a default date or set <strong>interview_date</strong> (YYYY-MM-DD) on each
+                  {fixed ? ' allocation' : ' interview slot'}. Row dates override the default.
+                  {!fixed &&
+                    ' A time like 09:00 applies every day. Use 2027-01-15 09:00 for a specific day.'}
+                </p>
+                <p>
+                  Use Applied, Shortlisted or Not shortlisted. Leave status blank for a
+                  shortlist-only file. Upload CSV or XLSX, up to 1 MB per sheet.
+                </p>
+              </>
+            )}
             {drive && (
               <label className="replaceCheck">
-                <input type="checkbox" required /> Replace this drive’s applications and timetable.
-                Students will see the changes.
+                <input type="checkbox" required />{' '}
+                {reuse
+                  ? 'Apply the new date to this drive.'
+                  : 'Replace this drive’s applications and timetable.'}{' '}
+                Students will see the changes after confirmation.
               </label>
             )}
           </>
@@ -288,13 +324,13 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }: Imp
         <button disabled={busy} className="primary">
           <Upload />
           {busy
-            ? drive && company
+            ? company
               ? 'Checking…'
               : 'Saving…'
             : company
               ? drive
                 ? 'Preview replacement'
-                : 'Create company drive'
+                : 'Preview company drive'
               : create
                 ? 'Create college'
                 : 'Import roster'}
@@ -386,10 +422,43 @@ export function College({
             driveId,
           );
       } else if (college) {
-        const applications = await read('applications', ['enrollment_id']);
-        const slots = fixed
-          ? []
-          : await read('slots', ['slot_id', 'mentor_id', 'topic', 'start_time']);
+        const reuse = form.has('reuse');
+        let applications: SheetRow[], slots: SheetRow[];
+        if (reuse && drive) {
+          const current = await workspace.campus<Drive>('drives/' + drive.id);
+          if (drive.version !== current.version)
+            throw Error('Drive changed. Refresh College before assigning a date.');
+          const people = new Map(current.students.map((s) => [s.id, s]));
+          applications = drive.applications.map((a) => {
+            const info: SheetRow = {
+              college_code: college.code,
+              enrollment_id: a.enrollmentId,
+              status: a.status,
+            };
+            const person = people.get(a.enrollmentId);
+            if (person) {
+              info.topic = person.topic;
+              if (fixed && a.slot) {
+                info.mentor_id = a.slot.mentor;
+                info.start_time = a.slot.time;
+              } else info.available_times = person.times.join('|');
+            }
+            return info;
+          });
+          slots = fixed
+            ? []
+            : current.slots.map((s) => ({
+                college_code: college.code,
+                slot_id: s.id,
+                mentor_id: s.mentor,
+                topic: s.topic,
+                start_time: s.time,
+                active: String(s.active),
+              }));
+        } else {
+          applications = await read('applications', ['enrollment_id']);
+          slots = fixed ? [] : await read('slots', ['slot_id', 'mentor_id', 'topic', 'start_time']);
+        }
         const path = 'campuses/' + college.id + '/placements';
         const payload = {
           company: get('company'),
@@ -410,13 +479,15 @@ export function College({
           );
           show(data.college, data.driveId);
         };
-        if (!drive) await confirm();
-        else
-          setReview({
-            action: 'Replace applications and timetable for ' + drive.company,
-            preview: await workspace.campus<SchedulePreview>(path + '/preview', 'POST', payload),
-            confirm,
-          });
+        setReview({
+          action: reuse
+            ? 'Apply the new interview date for ' + payload.company
+            : drive
+              ? 'Replace applications and timetable for ' + drive.company
+              : 'Create timetable for ' + payload.company,
+          preview: await workspace.campus<SchedulePreview>(path + '/preview', 'POST', payload),
+          confirm,
+        });
       }
     });
   }
@@ -542,6 +613,23 @@ export function College({
           {error}
         </p>
       )}
+      <CollegeCalendar
+        key={college.id + '-' + college.version}
+        college={college}
+        busy={busy}
+        selectDrive={choose}
+        save={(breakMinutes) =>
+          run(async () => {
+            show(
+              await workspace.campus<CollegeDetails>('campuses/' + college.id + '/break', 'PUT', {
+                version: college.version,
+                breakMinutes,
+              }),
+              driveId,
+            );
+          })
+        }
+      />
       {drives.length ? (
         <section className="panel employer">
           <div className="companyTitle">
@@ -556,7 +644,11 @@ export function College({
                   <option value={d.id} key={d.id}>
                     {d.company}
                     {d.company === d.name ? '' : ' · ' + d.name}
-                    {d.interviewDate ? ' · ' + dayLabel(d.interviewDate) : ''}
+                    {d.dates.length > 1
+                      ? ' · ' + d.dates.length + ' interview days'
+                      : d.dates[0] || d.interviewDate
+                        ? ' · ' + dayLabel(d.dates[0] || d.interviewDate)
+                        : ' · Date pending'}
                   </option>
                 ))}
               </select>
@@ -628,6 +720,7 @@ export function College({
                     company: drive?.company || '',
                     status: drive ? s.status : '',
                     mentor_id: s.app?.slot?.mentor || '',
+                    interview_date: s.app?.slot?.date || '',
                     start_time: s.app?.slot?.time || '',
                   })),
                 )
@@ -670,7 +763,9 @@ export function College({
                         <Status value={s.status} />
                       </td>
                       <td>
-                        {s.app?.slot ? s.app.slot.mentor + ' · ' + clock(s.app.slot.time) : '—'}
+                        {s.app?.slot
+                          ? s.app.slot.mentor + ' · ' + clock(slotStart(s.app.slot))
+                          : '—'}
                       </td>
                     </>
                   )}

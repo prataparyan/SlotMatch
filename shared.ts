@@ -16,15 +16,35 @@ export interface Student {
 export interface Appointment {
   mentor: string;
   time: string;
+  date?: string;
 }
 export interface Slot extends Appointment {
   id: string;
   topic: string;
   active: boolean;
 }
-export type Interview = Pick<Slot, 'mentor' | 'time' | 'topic'>;
+export type Interview = Pick<Slot, 'mentor' | 'time' | 'topic' | 'date'>;
+export interface ScheduleConflict {
+  id: string;
+  name: string;
+  company: string;
+  booked: string;
+  requested: string;
+  reason: 'Overlap' | 'Break';
+  alternative?: string;
+  suggested?: string;
+}
+export interface ExistingConflict extends ScheduleConflict {
+  driveId: string;
+  otherDriveId: string;
+  drive: string;
+}
 export type InterviewState = Interview | 'waitlisted' | 'absent';
 export interface SchedulePreview {
+  calendarVersion?: number;
+  conflicts?: ScheduleConflict[];
+  blocked?: boolean;
+  breakMinutes?: number;
   before: number;
   after: number;
   unchanged: number;
@@ -40,7 +60,10 @@ export interface SchedulePreview {
 }
 export interface MatchingPlan {
   matches: { student: string; slot: string }[];
-  waiting: { student: string; reason: 'Slots full' | 'No compatible slot' }[];
+  waiting: {
+    student: string;
+    reason: 'Slots full' | 'No compatible slot' | 'Interview conflict';
+  }[];
 }
 export interface Schedule {
   edges: number;
@@ -86,6 +109,7 @@ export interface Enrollment {
   registered: boolean;
 }
 export interface CompanyDrive {
+  dates: string[];
   id: string;
   company: string;
   name: string;
@@ -95,6 +119,8 @@ export interface CompanyDrive {
   applications: { enrollmentId: string; status: ApplicationStatus; slot: Appointment | null }[];
 }
 export interface CollegeDetails extends CollegeSummary {
+  breakMinutes: number;
+  conflicts: ExistingConflict[];
   version: number;
   students: Enrollment[];
   drives: CompanyDrive[];
@@ -134,4 +160,17 @@ export type SheetRow = Record<string, string>;
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export function validDate(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString().slice(0, 10) === value
+  );
+}
+
+export function slotStart(slot: Pick<Appointment, 'date' | 'time'>) {
+  return slot.date ? slot.date + ' ' + slot.time : slot.time;
 }

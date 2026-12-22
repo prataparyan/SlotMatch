@@ -81,14 +81,27 @@ The active cluster is in `.slotmatch/campuses/`. Keep `.slotmatch/campuses.enabl
 | --- | --- |
 | Master roster | `enrollment_id`, `name`, `eligible` (Yes or No), optional `email` |
 | Applications for auto-match | `enrollment_id`, `status`, `topic`, `available_times` (separate times with a vertical bar) |
-| Slots for auto-match | `slot_id`, `mentor_id`, `topic`, `start_time`, optional `active` |
-| Applications with fixed allocations | `enrollment_id`, `status`, `topic`, `mentor_id`, `start_time` |
+| Slots for auto-match | `slot_id`, `mentor_id`, `topic`, `start_time`, optional `interview_date` and `active` |
+| Applications with fixed allocations | `enrollment_id`, `status`, `topic`, `mentor_id`, `start_time`, optional `interview_date` |
 
-- Choose **Add company**. Use **Auto-match** for a shortlist plus mentor slots, or **Already allocated** to keep a company's exact mentor and time for each shortlisted ID. Each company drive runs independently. Check for overlaps across companies before confirming dates.
+- Choose **Add company**. Use **Auto-match** for a shortlist plus mentor slots, or **Already allocated** to keep a company's exact mentor and time for each shortlisted ID. Preview the calendar check before confirming.
 - One application row represents one applicant. Use **Applied**, **Shortlisted** or **Not shortlisted**. A blank status means Shortlisted. Only shortlisted rows need an interview topic and scheduling fields. Ineligible or unknown IDs reject the whole application upload. Eligible students omitted from a company sheet see **Not applied**.
 - **Update roster** adds new IDs and updates eligibility and email. Omitting a student keeps their record. Existing IDs cannot be reassigned to different names. Remove a student's applications before marking them ineligible.
 - **Update sheet** replaces the selected drive's applications and timetable after confirmation. Only the college owner can manage these sheets. Drive coordinators can adjust availability in auto-matched timetables. Fixed assignments change only through sheet replacement.
 - Enrollment IDs are scoped to a college. Matching ignores case and normalizes surrounding and repeated spaces. The server checks the roster again when setting the password. A conditional database update lets only one concurrent signup claim an enrollment. The [college tests](test/college.test.mjs) exercise these checks.
+
+### Cross-company scheduling
+
+In **College → Cross-company scheduling**, the owner can set a minimum break of 0 to 180 minutes. The default is zero. Each interview lasts 30 minutes, with starts on the hour or half hour in campus local time. Breaks also apply across midnight. SlotMatch rejects a longer break if it would put existing bookings in conflict.
+
+1. Set a **Default interview date** under **Add company** or **Update sheet**. For a multi-day drive, use `interview_date` (YYYY-MM-DD) on slot rows or fixed allocations. Row dates override the default. You may omit the default when all slots have dates. Give every slot a unique ID across the drive.
+2. In `available_times`, use `10:00|11:00` for every interview day or `2027-03-12 10:00|2027-03-13 11:00` for specific dates. You can combine both formats.
+3. Review the preview. If enrollment 20 has an interview at 10:00 and the break is 30 minutes, the next possible start that day is 11:00. Auto-match excludes conflicting options and shows the selected alternative or waitlists the student. A clashing fixed allocation blocks saving. A suggested calendar opening still needs the student and interviewer to confirm availability.
+4. To retry after another company releases a slot, open the auto-matched drive and choose **Review matches**. Other companies' published interviews stay in place.
+
+Existing undated company bookings reserve their time every day until dated. For a single-day drive, choose **Update sheet**, pick the date and select **Use the saved applications and slots on this date**. Check date-specific availability in the preview. Existing conflicts appear in **College** for review. Standalone drives and other colleges have separate schedules.
+
+The [calendar](backend/calendar.ts) groups published assignments by enrollment ID and searches sorted start times before either matching algorithm runs. A sweep checks existing bookings. Each timetable save checks the college version inside a PostgreSQL transaction. Concurrent changes invalidate the older preview with HTTP 409. Refresh and preview again.
 
 ## Saving and sharing drives
 
@@ -160,7 +173,7 @@ Suppose student A can take either of two slots and student B can only take the f
 
 For a new timetable, SlotMatch uses Hopcroft–Karp. When there are existing assignments, it uses **min-cost max-flow** for the optimized plan. Each student and each slot has capacity one. The solver sends flow until no augmenting path remains, so an extra interview always takes priority over preserving old bookings. It uses shortest paths with potentials and batches equal-cost paths using blocking flows.
 
-For a roster of N students, keeping the same mentor, time and topic costs 0. Keeping only the original time costs N + 1. Every other match costs N + 2. With the same number of matches, one more intact booking outweighs every time-only tie combined. The baseline comes from saved assignments for the same student ID and name. Regenerating slot IDs during a sheet import does not change that baseline. The tie-break uses the prior time, with no assumption that available times are ranked. Each drive is optimized independently.
+For a roster of N students, keeping the same date, mentor, time and topic costs 0. Keeping only the original clock time costs N + 1. Every other match costs N + 2. With the same number of matches, one more intact booking outweighs every time-only tie combined. The baseline comes from saved assignments for the same student ID and name. Regenerating slot IDs during a sheet import does not change that baseline. The solver optimizes the current drive subject to other companies' published bookings.
 
 ### API and CLI
 
@@ -171,7 +184,8 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
 | `POST /api/drives/:id/preview` | Preview the same versioned roster as PUT without writing to the database |
-| `POST /api/campuses/:id/placements/preview` | Preview a company sheet replacement with the college and drive versions |
+| `POST /api/campuses/:id/placements/preview` | Check a new or replacement company sheet against the college calendar |
+| `PUT /api/campuses/:id/break` | Set the college minimum break using `version` and `breakMinutes` |
 | `PUT /api/drives/:id` | Replace a roster by sending the name, students, slots and current version |
 | `DELETE /api/drives/:id` | As owner, send the current `version` to permanently delete just this drive |
 | `POST /api/drives/:id/student-login` | As owner, send studentId, version and action (`create` or `revoke`) |
@@ -203,4 +217,4 @@ The [integration tests](test/database.test.mjs) create a temporary PostgreSQL cl
 
 On the 1,000-student, 1,000-slot synthetic graph, the supplied order gives 822 greedy matches and 971 maximum matches. Across 15 seeded student orders the medians are 827 and 971. The benchmark includes native process startup and communication. These figures describe synthetic inputs. Measure a volunteer pilot separately before claiming student impact.
 
-The rescheduling tests compare 40 seeded small instances with exhaustive search across all three objectives. Integration tests cover read-only previews, version conflicts, permissions, and company sheet replacements.
+The rescheduling tests compare 40 seeded small instances with exhaustive search across all three objectives. The [calendar tests](test/calendar.test.mjs) and [college integration tests](test/college.test.mjs) cover midnight boundaries, multi-day availability, fixed conflicts, campus isolation and simultaneous saves to different companies.

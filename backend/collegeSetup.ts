@@ -56,7 +56,7 @@ export async function setupColleges(db: PrismaClient, username: string) {
           continue;
         }
         await insertCollege(tx, owner.id, { code, name, rows }, [
-          { company, applications: rows, slots },
+          { company, date: '2027-01-12', applications: rows, slots },
         ]);
         created.push(code);
       }

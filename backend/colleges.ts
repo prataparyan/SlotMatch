@@ -7,6 +7,8 @@ import { campuses, namedCampus } from '../src/collegeDirectory.ts';
 import { requireInput as check } from '../runtime.ts';
 import { httpError, prepareDrive, insertRoster } from './drives.ts';
 import { compareSchedules, savedSchedule } from './rescheduling.ts';
+import { auditCalendar, bookings, Calendar } from './calendar.ts';
+import { validDate } from '../shared.ts';
 import { clean, enrollmentId, nameKey } from './enrollment.ts';
 import { applicationStatus, eligibility, slotTime } from '../src/placementFields.ts';
 import {
@@ -94,6 +96,7 @@ async function getCollege(tx: Tx, ownerId: string, id: string): Promise<CollegeD
     where: { id, ownerId },
     select: {
       ...basics,
+      breakMinutes: true,
       enrollments: { select: { id: true, name: true, email: true, eligible: true, loginId: true } },
       companies: {
         select: {
@@ -106,13 +109,14 @@ async function getCollege(tx: Tx, ownerId: string, id: string): Promise<CollegeD
               fixed: true,
               version: true,
               updatedAt: true,
+              slots: { select: { date: true } },
               applications: { select: { enrollmentId: true, status: true } },
               students: {
                 select: {
                   id: true,
                   assignments: {
                     where: { strategy: 'optimized' },
-                    select: { slot: { select: { time: true, mentor: true } } },
+                    select: { slot: { select: { time: true, mentor: true, date: true } } },
                   },
                 },
               },
@@ -129,11 +133,12 @@ async function getCollege(tx: Tx, ownerId: string, id: string): Promise<CollegeD
     .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
   const drives = companies
     .flatMap((c) =>
-      c.drives.map(({ students, applications, ...d }) => {
+      c.drives.map(({ students, applications, slots: sessions, ...d }) => {
         const slots = new Map(students.map((s) => [s.id, s.assignments[0]?.slot]));
         return {
           ...d,
           company: c.name,
+          dates: [...new Set(sessions.map((s) => s.date).filter(Boolean))].sort(),
           applications: applications.map((a) => ({
             ...a,
             slot: slots.get(a.enrollmentId) || null,
@@ -142,15 +147,35 @@ async function getCollege(tx: Tx, ownerId: string, id: string): Promise<CollegeD
       }),
     )
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-  return { ...info, students, drives };
+  const events = drives.flatMap((d) =>
+    d.applications.flatMap((a) =>
+      a.slot
+        ? [
+            {
+              id: a.enrollmentId,
+              driveId: d.id,
+              company: d.company,
+              time: a.slot.time,
+              date: a.slot.date,
+            },
+          ]
+        : [],
+    ),
+  );
+  const conflicts = auditCalendar(
+    events,
+    info.breakMinutes,
+    new Map(students.map((s) => [s.id, s.name])),
+  );
+  return { ...info, students, drives, conflicts };
 }
 
-type CampusRef = { id: string; code: string };
+type CampusRef = { id: string; code: string; breakMinutes: number };
 type Candidate = { id: string; name: string; eligible: boolean };
 async function planPlacement(
   tx: Tx,
   ownerId: string,
-  { id: collegeId, code }: CampusRef,
+  { id: collegeId, code, breakMinutes }: CampusRef,
   input: PlacementInput,
   records: Candidate[],
 ) {
@@ -159,16 +184,13 @@ async function planPlacement(
   const company = field(input.company, 'a company name');
   const nameKeyValue = nameKey(company);
   const name = field(input.name || company, 'a drive name');
-  const interviewDate = clean(input.date) || null;
-  if (interviewDate) {
-    const time = Date.parse(interviewDate);
-    check(
-      /^\d{4}-\d\d-\d\d$/.test(interviewDate) &&
-        Number.isFinite(time) &&
-        new Date(time).toISOString().slice(0, 10) === interviewDate,
-      'Choose a valid interview date.',
-    );
-  }
+  const defaultDate = clean(input.date);
+  check(!defaultDate || validDate(defaultDate), 'Choose a valid interview date.');
+  const rowDate = (row: SheetRow) => {
+    const date = clean(row.interview_date || row.date);
+    check(!date || validDate(date), 'Use YYYY-MM-DD for interview_date.');
+    return date || defaultDate;
+  };
   const fixed = input.fixed === true;
   const students: Student[] = [],
     slots: Slot[] = [];
@@ -189,6 +211,7 @@ async function planPlacement(
         const time = slotTime(r.start_time);
         slots.push({
           id: 'fixed-' + students.length,
+          date: rowDate(r),
           mentor: field(r.mentor_id, 'a mentor in ' + line),
           time,
           topic,
@@ -216,6 +239,7 @@ async function planPlacement(
     for (const r of input.slots)
       slots.push({
         id: clean(r?.slot_id),
+        date: rowDate(r),
         mentor: clean(r?.mentor_id),
         time: slotTime(r?.start_time),
         topic: clean(r?.topic),
@@ -238,7 +262,24 @@ async function planPlacement(
     });
     if (!previous) throw stale();
   }
-  const prepared = await prepareDrive({ name, students, slots }, fixed, previous?.roster);
+  const interviewDate =
+    defaultDate ||
+    (input.date === undefined && previous?.interviewDate) ||
+    slots
+      .map((s) => s.date)
+      .filter(Boolean)
+      .sort()[0] ||
+    null;
+  for (const slot of slots) {
+    if (!slot.date && input.date === undefined && previous?.interviewDate)
+      slot.date = previous.interviewDate;
+    check(
+      slot.date || (previous && !previous.interviewDate && !interviewDate),
+      'Choose an interview date or include interview_date on every slot or fixed allocation.',
+    );
+  }
+  const calendar = new Calendar(await bookings(tx, collegeId, input.driveId), breakMinutes);
+  const prepared = await prepareDrive({ name, students, slots }, fixed, previous?.roster, calendar);
   const data = { name, interviewDate, fixed, edges: prepared.result.edges };
   return { company, nameKeyValue, apps, previous, prepared, data };
 }
@@ -258,6 +299,19 @@ async function placement(
     input,
     records,
   );
+  if (prepared.calendar?.blocked) {
+    const first = prepared.calendar.conflicts![0];
+    throw httpError(
+      409,
+      'Interview conflict for enrollment ' +
+        first.id +
+        ' with ' +
+        first.company +
+        ' at ' +
+        first.booked +
+        '. Correct the fixed allocation before saving.',
+    );
+  }
   let id: string;
   if (input.driveId !== undefined) {
     id = input.driveId;
@@ -289,7 +343,7 @@ async function lockCollege(tx: Tx, id: string, ownerId: string, version: number)
   const [college] = await tx.college.updateManyAndReturn({
     where: { id, ownerId, version },
     data: { version: { increment: 1 } },
-    select: { id: true, code: true },
+    select: { id: true, code: true, breakMinutes: true },
   });
   if (!college) {
     if (!(await tx.college.count({ where: { id, ownerId } }))) throw unavailable();
@@ -403,8 +457,18 @@ export function installColleges(app: Router, db: PrismaClient) {
     );
     const drives = demo
       ? [
-          { company: 'Company A', applications: exampleApplications, slots: exampleSlots },
-          { company: 'Company B', fixed: true, applications: exampleAllocations },
+          {
+            company: 'Company A',
+            date: '2027-01-12',
+            applications: exampleApplications,
+            slots: exampleSlots,
+          },
+          {
+            company: 'Company B',
+            date: '2027-01-12',
+            fixed: true,
+            applications: exampleAllocations,
+          },
         ]
       : [];
     try {
@@ -434,17 +498,53 @@ export function installColleges(app: Router, db: PrismaClient) {
       }, options),
     );
   });
+  app.put('/api/campuses/:id/break', async (req, res) => {
+    const { id } = req.params,
+      owner = req.user.id;
+    const { version, breakMinutes } = req.body ?? {};
+    check(
+      Number.isInteger(breakMinutes) && breakMinutes >= 0 && breakMinutes <= 180,
+      'Set a break of 0 to 180 minutes.',
+    );
+    const result = await db.$transaction(async (tx) => {
+      const previous = await lockCollege(tx, id, owner, version);
+      if (breakMinutes > previous.breakMinutes) {
+        const events = await bookings(tx, id);
+        const conflicts = auditCalendar(events, breakMinutes, new Map());
+        if (conflicts.length) {
+          const hit = conflicts[0];
+          throw httpError(
+            400,
+            'Break not saved. Enrollment ' +
+              hit.id +
+              ' has ' +
+              hit.company +
+              ' at ' +
+              hit.booked +
+              ' and ' +
+              hit.drive +
+              ' at ' +
+              hit.requested +
+              '. Adjust the schedule first.',
+          );
+        }
+      }
+      await tx.college.update({ where: { id }, data: { breakMinutes } });
+      return getCollege(tx, owner, id);
+    }, options);
+    res.json(result);
+  });
   app.post('/api/campuses/:id/placements/preview', async (req, res) => {
     const { id } = req.params,
       ownerId = req.user.id,
       input = req.body || {};
-    check(input.driveId !== undefined, 'Choose an existing drive.');
     const college = await db.college.findFirst({
       where: { id, ownerId },
       select: {
         id: true,
         code: true,
         version: true,
+        breakMinutes: true,
         enrollments: { select: { id: true, name: true, eligible: true } },
       },
     });
@@ -457,8 +557,13 @@ export function installColleges(app: Router, db: PrismaClient) {
       input,
       college.enrollments,
     );
-    if (!previous) throw stale();
-    res.json(compareSchedules(previous, prepared, data.interviewDate));
+    res.json(
+      compareSchedules(
+        previous ?? { roster: new Map(), interviewDate: data.interviewDate },
+        prepared,
+        data.interviewDate,
+      ),
+    );
   });
   app.post('/api/campuses/:id/placements', async (req, res) => {
     const { id } = req.params,

@@ -1,5 +1,6 @@
 import {
   errorMessage,
+  slotStart,
   type Drive,
   type DriveInput,
   type Strategy,
@@ -49,6 +50,7 @@ import './style.css';
 import './workspace.css';
 import './campus.css';
 import { College, FileInput } from './College.tsx';
+import { dayLabel } from './CampusStudent.tsx';
 const group = (a: string[]) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
 type Page = 'Schedule' | 'Students' | 'Mentors' | 'College' | 'My drives';
@@ -133,7 +135,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
       ];
   const plan = result?.[mode],
     count = plan?.matches.length ?? 0;
-  const hours = group(slots.map((s) => s.time)).sort(),
+  const hours = group(slots.map(slotStart)).sort(),
     mentors = group(slots.map((s) => s.mentor));
   const slotById = new Map(slots.map((s) => [s.id, s])),
     byId = new Map(students.map((s) => [s.id, s]));
@@ -141,7 +143,8 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
   const byStudent = new Map(plan?.matches.map((m) => [m.student, slotById.get(m.slot)]));
   const reasons = new Map(plan?.waiting.map((w) => [w.student, w.reason]));
   const gain = (result?.optimized.matches.length || 0) - (result?.greedy.matches.length || 0);
-  const columns = new Map(slots.map((s) => [s.mentor + '|' + s.time, s]));
+  const columns = new Map(slots.map((s) => [s.mentor + '|' + slotStart(s), s]));
+  const days = group(slots.flatMap((s) => (s.date ? [s.date] : []))).sort();
   const pct = students.length ? Math.round((count * 100) / students.length) : 0;
   const matches = (...str: (string | undefined)[]) =>
     str.join(' ').toLowerCase().includes(q.trim().toLowerCase());
@@ -167,16 +170,19 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     fail('');
     try {
       const changes = await next;
-      const confirm = async () => {
-        await workspace.save(changes);
+      const confirm = async (calendarVersion?: number) => {
+        await workspace.save(changes, calendarVersion);
         undo(isUndo ? null : data);
         close();
         search('');
         if (kind !== 'name') choose('optimized');
         if (reset) changePage('Schedule');
       };
-      if (kind === 'name') await confirm();
-      else setReview({ action, preview: await workspace.preview(changes), confirm });
+      if (kind === 'name' && !data?.company) await confirm();
+      else {
+        const preview = await workspace.preview(changes);
+        setReview({ action, preview, confirm: () => confirm(preview.calendarVersion) });
+      }
     } catch (e) {
       fail(errorMessage(e));
     } finally {
@@ -188,7 +194,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
   const toggle = (target: Slot[]) => {
     const picked = new Set(target);
     const active = !target.some((t) => t.active);
-    const label = target.length === 1 ? clock(target[0].time) : 'all slots';
+    const label = target.length === 1 ? clock(slotStart(target[0])) : 'all slots';
     return update(
       { slots: slots.map((s) => (picked.has(s) ? { ...s, active } : s)) },
       (active ? 'Restore ' : 'Cancel ') + label + ' for ' + target[0].mentor,
@@ -213,6 +219,14 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
         );
       const hours = f.getAll('time').map(String),
         topic = get('topic');
+      if (kind === 'student' && get('datedTimes')) {
+        hours.push(
+          ...get('datedTimes')
+            .split('|')
+            .map((t) => t.trim())
+            .filter(Boolean),
+        );
+      }
       if (!hours.length) throw Error('Choose at least one available time.');
       if (kind === 'student') {
         const student = { name: get('name'), times: hours, topic, id: item?.id || 'ST-' + newId() };
@@ -232,6 +246,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
             ...hours.map((time) => ({
               id: newId(),
               mentor: get('name'),
+              ...(get('slotDate') && { date: get('slotDate') }),
               topic,
               time,
               active: true,
@@ -251,6 +266,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
       name: s.name,
       topic: s.topic,
       mentor_id: a?.mentor || '',
+      ...(data?.company && { interview_date: a?.date || '' }),
       start_time: a?.time || '',
       status: a ? 'Scheduled' : reasons.get(s.id),
     };
@@ -312,7 +328,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 <td>{s.times.map(clock).join(', ')}</td>
                 <td>
                   {a ? (
-                    a.mentor + ' · ' + clock(a.time)
+                    a.mentor + ' · ' + clock(slotStart(a))
                   ) : (
                     <span className="reason">{reasons.get(s.id)}</span>
                   )}
@@ -445,7 +461,9 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                   {data.company && (
                     <span className="demo">
                       {data.company.name} · {data.company.college.code}
-                      {data.interviewDate ? ' · ' + data.interviewDate : ''}
+                      {days.length > 1
+                        ? ' · ' + days.length + ' days'
+                        : ' · ' + (days[0] || data.interviewDate || 'Date pending')}
                     </span>
                   )}
                   {data.sample && <span className="demo">Sample drive</span>}
@@ -455,6 +473,14 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 </div>
               </div>
               <div className="actions">
+                {data.company && editable && (
+                  <button
+                    disabled={busy}
+                    onClick={() => save(data, 'Check availability across company drives')}
+                  >
+                    <RefreshCw /> Review matches
+                  </button>
+                )}
                 {data.role === 'OWNER' && (
                   <button onClick={() => open('share')}>
                     <UsersRound />
@@ -607,7 +633,10 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                           <tbody>
                             {hours.map((t) => (
                               <tr key={t}>
-                                <td>{clock(t)}</td>
+                                <td>
+                                  {t.length > 5 && <small>{dayLabel(t.slice(0, 10))}</small>}
+                                  {clock(t.slice(-5))}
+                                </td>
                                 {visible.map((m) => {
                                   const s = columns.get(m + '|' + t),
                                     student = s && bySlot.get(s.id);
@@ -674,7 +703,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                                   disabled={!editable}
                                   onClick={() => open('slot', s)}
                                 >
-                                  {s.topic} · {clock(s.time)}
+                                  {s.topic} · {clock(slotStart(s))}
                                   {!s.active ? ' (off)' : ''}
                                 </button>
                               ))}
@@ -829,7 +858,21 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                           <option key={t} value={t} />
                         ))}
                       </datalist>
-                      <label>Available start times</label>
+                      {kind === 'mentor' && data.company && (
+                        <label>
+                          Interview date
+                          <input
+                            name="slotDate"
+                            type="date"
+                            required
+                            defaultValue={data.interviewDate || days[0] || ''}
+                          />
+                        </label>
+                      )}
+                      <label>
+                        Available start times
+                        {kind === 'student' && data.company ? ' (every day)' : ''}
+                      </label>
                       <div className="checks">
                         {[...times.slice(16), ...times.slice(0, 16)].map((t) => (
                           <label key={t}>
@@ -843,6 +886,17 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                           </label>
                         ))}
                       </div>
+                      {kind === 'student' && data.company && (
+                        <label>
+                          Additional times on specific dates
+                          <input
+                            name="datedTimes"
+                            placeholder="2027-01-15 10:00|2027-01-16 11:00"
+                            defaultValue={item?.times.filter((t) => t.includes(' ')).join('|')}
+                          />
+                          <small>Clear daily times above to use only these dates.</small>
+                        </label>
+                      )}
                     </>
                   )}
                 </>
@@ -874,7 +928,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
           {kind === 'slot' && (
             <>
               <h3>
-                {item.mentor} · {clock(item.time)}
+                {item.mentor} · {clock(slotStart(item))}
               </h3>
               <p>
                 {item.topic} · {bySlot.get(item.id)?.name || (item.active ? 'Open' : 'Cancelled')}
@@ -893,7 +947,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 onClick={() =>
                   update(
                     { slots: slots.filter((s) => s !== item) },
-                    'Remove ' + clock(item.time) + ' for ' + item.mentor,
+                    'Remove ' + clock(slotStart(item)) + ' for ' + item.mentor,
                   )
                 }
               >
@@ -930,6 +984,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                     'Slots',
                     slots.map((s) => ({
                       slot_id: s.id,
+                      ...(data.company && { interview_date: s.date || '' }),
                       mentor_id: s.mentor,
                       topic: s.topic,
                       start_time: s.time,

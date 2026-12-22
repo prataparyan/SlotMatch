@@ -12,6 +12,7 @@ export async function savedSchedule(tx: Prisma.TransactionClient, where: Prisma.
       version: true,
       fixed: true,
       companyId: true,
+      company: { select: { college: { select: { id: true, version: true, breakMinutes: true } } } },
       interviewDate: true,
       students: {
         orderBy: { position: 'asc' },
@@ -20,7 +21,7 @@ export async function savedSchedule(tx: Prisma.TransactionClient, where: Prisma.
           name: true,
           assignments: {
             where: { strategy: 'optimized' },
-            select: { slot: { select: { mentor: true, time: true, topic: true } } },
+            select: { slot: { select: { mentor: true, time: true, topic: true, date: true } } },
           },
         },
       },
@@ -29,20 +30,26 @@ export async function savedSchedule(tx: Prisma.TransactionClient, where: Prisma.
   if (!drive) return null;
   const { students, ...info } = drive;
   const roster: PriorRoster = new Map(
-    students.map(({ id, name, assignments }) => [id, { name, slot: assignments[0]?.slot ?? null }]),
+    students.map(({ id, name, assignments }) => {
+      const slot = assignments[0]?.slot;
+      return [id, { name, slot: slot ? { ...slot, date: slot.date || undefined } : null }];
+    }),
   );
   return { ...info, roster };
 }
 
 export function compareSchedules(
   previous: { roster: PriorRoster; interviewDate: string | null },
-  proposed: Timetable & { result: Schedule },
+  proposed: Timetable & { result: Schedule; calendar?: Partial<SchedulePreview> },
   date = previous.interviewDate,
 ): SchedulePreview {
   const { roster, interviewDate: previousDate } = previous;
   const { matches, waiting } = proposed.result.optimized;
   const slots = new Map(
-    proposed.slots.map(({ id, mentor, time, topic }) => [id, { mentor, time, topic }]),
+    proposed.slots.map(({ id, mentor, time, topic, date }) => [
+      id,
+      { mentor, time, topic, date: date || undefined },
+    ]),
   );
   const assigned = new Map<string, Interview>(
     matches.map(({ student, slot }) => [student, slots.get(slot)!]),
@@ -61,16 +68,11 @@ export function compareSchedules(
     const from = old?.name === name ? (old.slot ?? 'waitlisted') : 'absent';
     const to = assigned.get(id) ?? 'waitlisted';
     if (from === 'waitlisted' && to === 'waitlisted') continue;
-    if (
-      typeof from !== 'string' &&
-      typeof to !== 'string' &&
-      date === previousDate &&
-      sameInterview(from, to)
-    )
-      unchanged++;
+    if (typeof from !== 'string' && typeof to !== 'string' && sameInterview(from, to)) unchanged++;
     else changes.push({ id, name, from, to });
   }
   return {
+    ...proposed.calendar,
     before,
     after: matches.length,
     waiting: waiting.length,

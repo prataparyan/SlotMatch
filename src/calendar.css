@@ -1,0 +1,96 @@
+.calendarPanel {
+  padding: 18px 22px;
+  margin: 0 0 18px;
+}
+.calendarBar,
+.calendarBar form,
+.calendarBar label,
+.calendarBar h3,
+.calendarReport > strong,
+.calendarClear {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.calendarBar,
+.calendarBar form {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.calendarBar {
+  justify-content: space-between;
+}
+.calendarBar h3 svg {
+  color: var(--accent);
+}
+.calendarBar small {
+  margin-top: 6px;
+}
+.calendarBar label {
+  margin: 0;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.calendarBar input[type='number'] {
+  width: 76px;
+  margin: 0;
+  padding: 9px;
+  color: var(--ink);
+}
+.calendarBar button:not(:disabled) {
+  color: var(--accent);
+}
+.calendarHint,
+.calendarReport {
+  background: #fff7e6;
+  color: #754300;
+  border: 1px solid #f6dfb8;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.calendarReport p {
+  color: inherit;
+  margin: 6px 0 10px;
+  font-size: 13px;
+}
+.conflictList {
+  max-height: min(245px, 29vh);
+  overflow: auto;
+}
+.conflictRow {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-top: 1px solid #edd8ac;
+  line-height: 1.45;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.conflictRow b,
+.calendarClear {
+  color: #08795f;
+}
+.calendarReport .actions {
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+}
+.calendarReport .actions button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.calendarReport + .foot {
+  justify-content: flex-end;
+}
+@media (max-width: 540px) {
+  .calendarPanel {
+    padding: 14px;
+  }
+  .calendarBar form {
+    width: 100%;
+    gap: 10px;
+  }
+  .calendarBar button {
+    width: 100%;
+  }
+}

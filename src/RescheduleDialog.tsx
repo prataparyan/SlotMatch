@@ -3,6 +3,8 @@ import { ArrowRight, Check, X } from 'lucide-react';
 import { errorMessage, type InterviewState, type SchedulePreview } from '../shared.ts';
 import { dayLabel } from './CampusStudent.tsx';
 import { clock } from './data.ts';
+import { CalendarReport } from './CalendarCheck.tsx';
+import { slotStart } from '../shared.ts';
 import { useDialog } from './utils.ts';
 import './reschedule.css';
 
@@ -17,7 +19,7 @@ function AppointmentLabel({ value }: { value: InterviewState }) {
   if (value === 'waitlisted') return <span className="waitingBooking">Waitlisted</span>;
   return (
     <span>
-      {clock(value.time)}
+      {clock(slotStart(value))}
       <small>
         {value.mentor} · {value.topic}
       </small>
@@ -61,52 +63,68 @@ export function RescheduleDialog({ review, back }: { review: Review; back: () =>
         <p>{action}</p>
         {date !== previousDate && (
           <p>
-            Interview date changes from {dayLabel(previousDate) || 'unconfirmed'} to{' '}
+            Default interview date changes from {dayLabel(previousDate) || 'unconfirmed'} to{' '}
             {dayLabel(date) || 'unconfirmed'}.
           </p>
         )}
-        <div className="planTotals">
-          <div>
-            <small>Scheduled</small>
-            <strong>
-              {before} <ArrowRight aria-label="to" /> {after}
-            </strong>
-          </div>
-          <div>
-            <small>Unchanged</small>
-            <strong>{unchanged}</strong>
-          </div>
-          <div>
-            <small>Rescheduled</small>
-            <strong>{moved}</strong>
-          </div>
-        </div>
-        <p>
-          <b>{after - unchanged - moved}</b> newly scheduled · <b>{waitlisted}</b> newly waitlisted{' '}
-          · <b>{waiting}</b> total on waitlist
-        </p>
-        {changes.length ? (
-          <div className="planChanges" tabIndex={0} role="region" aria-label="Changed appointments">
-            <div className="planHead">
-              <span>Student</span>
-              <span>Current</span>
-              <span>Proposed</span>
-            </div>
-            {changes.map(({ id, name, from, to }) => (
-              <div key={JSON.stringify([id, name])}>
-                <span>
-                  {name}
-                  <small>{id}</small>
-                </span>
-                <AppointmentLabel value={from} />
-                <AppointmentLabel value={to} />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="samePlan">No student assignments will change.</p>
+        {preview.conflicts && (
+          <CalendarReport
+            conflicts={preview.conflicts}
+            blocked={!!preview.blocked}
+            minutes={preview.breakMinutes ?? 0}
+          />
         )}
-        <small>Students will see the updated schedule only after you confirm.</small>
+        {!preview.blocked && (
+          <>
+            <div className="planTotals">
+              <div>
+                <small>Scheduled</small>
+                <strong>
+                  {before} <ArrowRight aria-label="to" /> {after}
+                </strong>
+              </div>
+              <div>
+                <small>Unchanged</small>
+                <strong>{unchanged}</strong>
+              </div>
+              <div>
+                <small>Rescheduled</small>
+                <strong>{moved}</strong>
+              </div>
+            </div>
+            <p>
+              <b>{after - unchanged - moved}</b> newly scheduled · <b>{waitlisted}</b> newly
+              waitlisted · <b>{waiting}</b> total on waitlist
+            </p>
+            {changes.length ? (
+              <div
+                className="planChanges"
+                tabIndex={0}
+                role="region"
+                aria-label="Changed appointments"
+              >
+                <div className="planHead">
+                  <span>Student</span>
+                  <span>Current</span>
+                  <span>Proposed</span>
+                </div>
+                {changes.map(({ id, name, from, to }) => (
+                  <div key={JSON.stringify([id, name])}>
+                    <span>
+                      {name}
+                      <small>{id}</small>
+                    </span>
+                    <AppointmentLabel value={from} />
+                    <AppointmentLabel value={to} />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="samePlan">No student assignments will change.</p>
+            )}
+            <small>Students will see the updated schedule only after you confirm.</small>
+          </>
+        )}
         {error && (
           <p role="alert" className="alert">
             {error}
@@ -116,9 +134,11 @@ export function RescheduleDialog({ review, back }: { review: Review; back: () =>
           <button onClick={dismiss} disabled={saving}>
             Back
           </button>
-          <button className="primary" onClick={apply} disabled={saving}>
-            <Check /> {saving ? 'Saving…' : 'Confirm changes'}
-          </button>
+          {!preview.blocked && (
+            <button className="primary" onClick={apply} disabled={saving}>
+              <Check /> {saving ? 'Saving…' : 'Confirm changes'}
+            </button>
+          )}
         </div>
       </div>
     </dialog>

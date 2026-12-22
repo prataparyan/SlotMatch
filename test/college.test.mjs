@@ -236,9 +236,13 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       const drive = await owner(companyPath);
       await owner(companyPath, { ...drive, slots: [] }, 200, 'PUT');
       assert.equal((await get()).placements.find((p) => p.id === company.id).status, 'WAITLISTED');
+      // Updating a timetable now invalidates previews across the college.
+      await owner(path + '/roster', { version: 3, rows: [row] }, 409, 'PUT');
+      const fresh = await owner(path);
+      assert.equal(fresh.version, 4);
       await owner(
         path + '/roster',
-        { version: 3, rows: [{ ...row, email: 'dummy@example.invalid' }] },
+        { version: fresh.version, rows: [{ ...row, email: 'dummy@example.invalid' }] },
         200,
         'PUT',
       );
@@ -373,6 +377,179 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       assert.deepEqual(await owner(endpoint), original);
       await owner(endpoint + '/roster', { version: 1, rows: [valid] }, 200, 'PUT');
       assert.equal((await owner('campuses/' + solan.id)).students.length, 5);
+    },
+  );
+
+  const day = '2027-03-12',
+    next = '2027-03-13';
+  const calendarCollege = await owner(
+    'campuses',
+    { code: 'CAL20', name: 'Calendar college', rows: [row] },
+    201,
+  );
+  const campus = 'campuses/' + calendarCollege.id;
+  const placements = campus + '/placements';
+  const version = async () => (await owner(campus)).version;
+  const allocation = (company, time) => ({
+    company,
+    date: day,
+    fixed: true,
+    applications: [{ enrollment_id: '20', topic: 'DSA', start_time: time, mentor_id: 'Panel' }],
+  });
+  const slot = (start_time, interview_date = day, slot_id = start_time) => ({
+    slot_id,
+    mentor_id: 'Panel',
+    topic: 'DSA',
+    start_time,
+    interview_date,
+  });
+  const auto = (company, available_times, slots) => ({
+    company,
+    date: day,
+    applications: [{ enrollment_id: '20', topic: 'DSA', available_times }],
+    slots,
+  });
+  await t.test(
+    'fixed conflicts are explained before saving and rejected transactionally',
+    async () => {
+      await owner(placements, { ...allocation('Google', '10:00'), collegeVersion: 1 });
+      const before = await owner(campus);
+      const collision = { ...allocation('Microsoft', '10:00'), collegeVersion: before.version };
+      const preview = await owner(placements + '/preview', collision);
+      assert.equal(preview.blocked, true);
+      assert.equal(preview.conflicts[0].company, 'Google');
+      assert.equal(preview.conflicts[0].reason, 'Overlap');
+      assert.equal(preview.conflicts[0].suggested, day + ' 10:30');
+      await owner(placements, collision, 409);
+      assert.deepEqual(await owner(campus), before);
+      await owner(placements, { ...collision, date: '2027-02-30' }, 400);
+      await owner(placements, { ...collision, date: '' }, 400);
+      await owner(
+        placements,
+        {
+          ...collision,
+          applications: [{ ...collision.applications[0], interview_date: '2027-02-30' }],
+        },
+        400,
+      );
+      const unrelated = await other(
+        'campuses',
+        { code: 'OTHER20', name: 'Other', rows: [row] },
+        201,
+      );
+      const own = await other('campuses/' + unrelated.id + '/placements', {
+        ...collision,
+        collegeVersion: 1,
+      });
+      assert.equal(own.college.drives[0].applications[0].slot.time, '10:00');
+    },
+  );
+
+  await t.test('breaks restrict both algorithms and an unsafe increase rolls back', async () => {
+    const rule = { version: await version(), breakMinutes: 30 };
+    await other(campus + '/break', rule, 403, 'PUT');
+    await owner(campus + '/break', { ...rule, breakMinutes: -1 }, 400, 'PUT');
+    await owner(campus + '/break', rule, 200, 'PUT');
+    const input = {
+      ...auto('Microsoft', '10:30|11:00', [slot('10:30'), slot('11:00')]),
+      collegeVersion: await version(),
+    };
+    const preview = await owner(placements + '/preview', input);
+    assert.equal(preview.conflicts[0].reason, 'Break');
+    assert.equal(preview.conflicts[0].alternative, day + ' 11:00');
+    const result = await owner(placements, input);
+    const saved = await owner('drives/' + result.driveId);
+    for (const strategy of ['greedy', 'optimized'])
+      assert.equal(saved.result[strategy].matches[0].slot, '11:00');
+    assert.equal(saved.result.edges, 1);
+    assert.equal(saved.students[0].times.length, 2);
+    const noChange = await owner('drives/' + result.driveId + '/preview', saved);
+    assert.equal(noChange.unchanged, 1);
+    const current = await version();
+    await owner(campus + '/break', { version: current, breakMinutes: 31 }, 400, 'PUT');
+    assert.equal(await version(), current);
+    assert.equal((await owner(campus)).breakMinutes, 30);
+    const waiting = await owner(placements, {
+      ...auto('Other panel', '10:00', [slot('10:00')]),
+      collegeVersion: current,
+    });
+    const waitDrive = await owner('drives/' + waiting.driveId);
+    assert.equal(waitDrive.result.optimized.waiting[0].reason, 'Interview conflict');
+    await owner('drives/' + waiting.driveId, { version: waitDrive.version }, 200, 'DELETE');
+  });
+
+  await t.test(
+    'one drive can use the same panel and time on two days, including student sign-in',
+    async () => {
+      const input = {
+        ...auto('Amazon', '10:00', [slot('10:00', day, 'old'), slot('10:00', next, 'new')]),
+        collegeVersion: await version(),
+      };
+      const preview = await owner(placements + '/preview', input);
+      assert.equal(preview.conflicts[0].alternative, next + ' 10:00');
+      const result = await owner(placements, input);
+      const drive = await owner('drives/' + result.driveId);
+      assert.equal(drive.result.optimized.matches[0].slot, 'new');
+      assert.equal(drive.slots[1].date, next);
+      const me = client();
+      await me('students/register', { ...identity, college: calendarCollege.code, password }, 201);
+      const jobs = (await me('session')).student.placements;
+      assert.equal(jobs.find((p) => p.company === 'Amazon').date, next);
+      assert.equal(jobs.find((p) => p.company === 'Google').date, day);
+      const limited = { ...drive, students: [{ ...drive.students[0], times: [day + ' 10:00'] }] };
+      const changed = await owner('drives/' + drive.id + '/preview', limited);
+      assert.equal(changed.after, 0);
+      assert.equal(changed.conflicts[0].reason, 'Overlap');
+      assert.equal((await owner(campus)).conflicts.length, 0);
+    },
+  );
+
+  await t.test(
+    'competing company imports and competing timetable saves cannot double-book',
+    async () => {
+      const v = await version();
+      const results = await Promise.all(
+        ['A', 'B'].map((company) =>
+          owner(placements, { ...allocation(company, '15:00'), collegeVersion: v }, 0),
+        ),
+      );
+      assert.deepEqual(results.sort(), [200, 409]);
+      const ids = [];
+      for (const name of ['Race A', 'Race B']) {
+        const result = await owner(placements, {
+          ...auto(name, '17:00', []),
+          collegeVersion: await version(),
+        });
+        ids.push(result.driveId);
+      }
+      const edits = await Promise.all(
+        ids.map(async (id) => {
+          const path = 'drives/' + id;
+          const drive = await owner(path);
+          const payload = {
+            ...drive,
+            slots: [
+              { id: 'same', topic: 'DSA', date: day, time: '17:00', mentor: 'Panel', active: true },
+            ],
+          };
+          const preview = await owner(path + '/preview', payload);
+          assert.equal(preview.after, 1);
+          return { path, payload: { ...payload, calendarVersion: preview.calendarVersion } };
+        }),
+      );
+      const writes = await Promise.all(edits.map((e) => owner(e.path, e.payload, 0, 'PUT')));
+      assert.deepEqual([...writes].sort(), [200, 409]);
+      const winner = edits[writes.indexOf(200)],
+        loser = edits[writes.indexOf(409)];
+      await owner(loser.path, loser.payload, 409, 'PUT');
+      const fresh = { ...loser.payload, calendarVersion: undefined };
+      assert.equal((await owner(loser.path + '/preview', fresh)).after, 0);
+      const wait = await owner(loser.path, fresh, 200, 'PUT');
+      assert.equal(wait.result.optimized.matches.length, 0);
+      assert.equal((await owner(campus)).conflicts.length, 0);
+      const booked = await owner(winner.path);
+      await owner(winner.path, { version: booked.version }, 200, 'DELETE');
+      assert.equal((await owner(loser.path + '/preview', wait)).after, 1);
     },
   );
 });

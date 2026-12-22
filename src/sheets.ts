@@ -1,8 +1,13 @@
 import type { SheetRow } from '../shared.ts';
 import { parseCSV } from './utils.ts';
 
-function cell(value: unknown) {
-  if (value instanceof Date) return value.toISOString().slice(11, 16);
+function cell(value: unknown, column?: string) {
+  if (value instanceof Date) {
+    const stamp = value.toISOString();
+    return column === 'interview_date' || column === 'date'
+      ? stamp.slice(0, 10)
+      : stamp.slice(11, 16);
+  }
   if (typeof value === 'number' && value > 0 && value < 1) {
     const mins = Math.round(value * 1440);
     if (mins % 30 === 0)
@@ -38,5 +43,5 @@ export async function readSheet(
   if (new Set(nonempty).size !== nonempty.length) throw Error('Use unique column names.');
   const rows = data.filter((row) => row.some((v) => cell(v) !== ''));
   if (!rows.length || rows.length > 2000) throw Error('Expected 1 to 2,000 records.');
-  return rows.map((row) => Object.fromEntries(keys.map((key, i) => [key, cell(row[i])])));
+  return rows.map((row) => Object.fromEntries(keys.map((key, i) => [key, cell(row[i], key)])));
 }

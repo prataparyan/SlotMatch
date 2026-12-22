@@ -1,19 +1,40 @@
-import type { Timetable, Schedule, MatchingPlan, Interview } from './shared.ts';
+import {
+  validDate,
+  slotStart,
+  type Timetable,
+  type Schedule,
+  type MatchingPlan,
+  type Interview,
+  type Slot,
+} from './shared.ts';
 import { solve, requireInput as check } from './runtime.ts';
 const text = (x: unknown, n = 60) =>
   typeof x === 'string' && x.trim().length > 0 && x.length <= n && !/[\r\n\0]/.test(x);
 const validTime = (x: unknown) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
 const topic = (x: string) => x.trim().toLowerCase();
+function validAvailability(t: unknown) {
+  return (
+    validTime(t) ||
+    (typeof t === 'string' &&
+      t.length === 16 &&
+      t[10] === ' ' &&
+      validDate(t.slice(0, 10)) &&
+      validTime(t.slice(11)))
+  );
+}
 export type PriorRoster = ReadonlyMap<string, { name: string; slot: Interview | null }>;
 export function sameInterview(a: Interview, b: Interview) {
   return (
-    a.time === b.time && topic(a.mentor) === topic(b.mentor) && topic(a.topic) === topic(b.topic)
+    slotStart(a) === slotStart(b) &&
+    topic(a.mentor) === topic(b.mentor) &&
+    topic(a.topic) === topic(b.topic)
   );
 }
 export async function schedule(
   { students, slots }: Timetable,
   fixed = false,
   prior?: PriorRoster,
+  excludes?: (id: string, slot: Slot) => boolean,
 ): Promise<Schedule> {
   check(Array.isArray(students) && students.length <= 2000, 'Use up to 2,000 students.');
   check(Array.isArray(slots) && slots.length <= 2000, 'Use up to 2,000 slots.');
@@ -27,23 +48,27 @@ export async function schedule(
         text(s.mentor) &&
         text(s.topic, 35) &&
         validTime(s.time) &&
+        (s.date === undefined || s.date === '' || validDate(s.date)) &&
         typeof s.active === 'boolean',
       'Each slot needs an ID, mentor, topic, active flag and time at :00 or :30.',
     );
     check(!ids.has(s.id), 'Duplicate slot ID ' + s.id);
     ids.add(s.id);
-    const key = topic(s.mentor) + '/' + s.time;
+    const key = topic(s.mentor) + '/' + slotStart(s);
     check(!used.has(key), 'Overlapping slots for ' + s.mentor + ' at ' + s.time + '.');
     used.add(key);
     if (s.active) {
-      const slot = topic(s.topic) + '/' + s.time;
-      if (!free.has(slot)) free.set(slot, []);
-      free.get(slot)!.push(i);
+      for (const start of new Set([s.time, slotStart(s)])) {
+        const slot = topic(s.topic) + '/' + start;
+        if (!free.has(slot)) free.set(slot, []);
+        free.get(slot)!.push(i);
+      }
     }
   });
   ids.clear();
   const edges: string[] = [],
     eligible: number[] = [];
+  const blocked = new Set<string>();
   const reschedule = !fixed && prior && [...prior.values()].some((p) => p.slot);
   students.forEach((s, i) => {
     check(
@@ -53,17 +78,20 @@ export async function schedule(
         text(s.topic, 35) &&
         Array.isArray(s.times) &&
         s.times.length > 0 &&
-        s.times.length <= 48 &&
-        s.times.every(validTime),
+        s.times.length <= 2000 &&
+        s.times.every(validAvailability),
       'Each student needs an ID, name, topic and one or more half-hour start times.',
     );
     check(!ids.has(s.id), 'Duplicate student ID ' + s.id);
     ids.add(s.id);
-    const options = [...new Set(s.times)]
+    const candidates = [...new Set(s.times)]
       .flatMap((time) => free.get(topic(s.topic) + '/' + time) || [])
       // Pre-allocated company sheets pair each student with the corresponding slot.
-      .filter((slotIndex) => !fixed || slotIndex === i)
+      .filter((slotIndex) => !fixed || slotIndex === i);
+    const options = [...new Set(candidates)]
+      .filter((v) => !excludes?.(s.id, slots[v]))
       .sort((a, b) => a - b);
+    if (candidates.length && !options.length) blocked.add(s.id);
     check(
       edges.length + options.length <= 500000,
       'Too many eligible pairs. Split your drive into smaller groups.',
@@ -102,7 +130,16 @@ export async function schedule(
     const waiting = students.flatMap<MatchingPlan['waiting'][number]>((s, i) =>
       assigned.has(s.id)
         ? []
-        : [{ student: s.id, reason: eligible[i] ? 'Slots full' : 'No compatible slot' }],
+        : [
+            {
+              student: s.id,
+              reason: eligible[i]
+                ? 'Slots full'
+                : blocked.has(s.id)
+                  ? 'Interview conflict'
+                  : 'No compatible slot',
+            },
+          ],
     );
     return { matches, waiting };
   }

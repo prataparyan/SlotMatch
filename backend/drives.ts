@@ -3,6 +3,8 @@ import type { Drive, DriveSummary, DriveInput, MemberRole, Schedule } from '../s
 import { schedule, type PriorRoster } from '../schedule.ts';
 import { compareSchedules, savedSchedule } from './rescheduling.ts';
 import { requireInput as check } from '../runtime.ts';
+import { slotStart } from '../shared.ts';
+import { bookings, Calendar } from './calendar.ts';
 
 type Tx = Prisma.TransactionClient;
 type Prepared = Awaited<ReturnType<typeof prepareDrive>>;
@@ -23,7 +25,11 @@ const identity = {
   updatedAt: true,
   owner: username,
   company: {
-    select: { name: true, collegeId: true, college: { select: { name: true, code: true } } },
+    select: {
+      name: true,
+      collegeId: true,
+      college: { select: { name: true, code: true, breakMinutes: true } },
+    },
   },
   fixed: true,
   interviewDate: true,
@@ -82,29 +88,47 @@ async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
       },
       slots: {
         orderBy: { position: 'asc' },
-        select: { id: true, mentor: true, time: true, topic: true, active: true },
+        select: { id: true, mentor: true, time: true, date: true, topic: true, active: true },
       },
     },
   });
   if (!row) throw httpError(404, 'Drive unavailable. Check your access.');
-  const { slots } = row;
+  const slots = row.slots.map(({ date, ...s }) => (date ? { ...s, date } : s));
   const result: Schedule = {
     edges: row.edges,
     greedy: { matches: [], waiting: [] },
     optimized: { matches: [], waiting: [] },
   };
-  const available = new Set(slots.filter((s) => s.active).map((s) => key(s.topic, s.time)));
+  const calendar =
+    row.company &&
+    new Calendar(
+      await bookings(tx, row.company.collegeId, id, userId),
+      row.company.college.breakMinutes,
+    );
+  const available = new Map<string, typeof slots>();
+  for (const slot of slots)
+    if (slot.active) {
+      for (const time of new Set([slot.time, slotStart(slot)])) {
+        const k = key(slot.topic, time);
+        if (!available.has(k)) available.set(k, []);
+        available.get(k)!.push(slot);
+      }
+    }
   const students = row.students.map(({ assignments, login, ...student }) => {
     for (const strategy of ['greedy', 'optimized'] as const) {
       const match = assignments.find((a) => a.strategy === strategy);
       if (match) result[strategy].matches.push({ student: student.id, slot: match.slotId });
-      else
+      else {
+        const options = student.times.flatMap((t) => available.get(key(student.topic, t)) ?? []);
         result[strategy].waiting.push({
           student: student.id,
-          reason: student.times.some((t) => available.has(key(student.topic, t)))
-            ? 'Slots full'
-            : 'No compatible slot',
+          reason: !options.length
+            ? 'No compatible slot'
+            : calendar && options.every((s) => calendar.conflict(student.id, s))
+              ? 'Interview conflict'
+              : 'Slots full',
         });
+      }
     }
     return login && row.ownerId === userId ? { ...student, login: login.username } : student;
   });
@@ -113,7 +137,12 @@ async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
 export const getDrive = (db: PrismaClient, id: string, userId: string) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
 
-export async function prepareDrive(data: DriveInput, fixed = false, prior?: PriorRoster) {
+export async function prepareDrive(
+  data: DriveInput,
+  fixed = false,
+  prior?: PriorRoster,
+  calendar?: Calendar,
+) {
   check(
     typeof data?.name === 'string' &&
       data.name.trim() &&
@@ -122,8 +151,14 @@ export async function prepareDrive(data: DriveInput, fixed = false, prior?: Prio
     'Enter a drive name up to 60 characters.',
   );
   // Clients submit the roster only. Never trust a supplied matching or owner.
-  const result = await schedule(data, fixed, prior);
+  const result = await schedule(data, fixed, prior, calendar?.excludes);
+  const conflicts = calendar?.report(data, result);
   return {
+    calendar: calendar && {
+      conflicts,
+      breakMinutes: calendar.breakMinutes,
+      blocked: fixed && !!conflicts?.length,
+    },
     name: data.name.trim(),
     sample: data.sample === true,
     students: data.students,
@@ -156,12 +191,13 @@ export async function insertRoster(
     await tx.mentor.createMany({ data: mentors.map((name) => ({ driveId, name })) });
   if (slots.length)
     await tx.slot.createMany({
-      data: slots.map(({ id, mentor, topic, time, active }, position) => ({
+      data: slots.map(({ id, mentor, topic, time, date, active }, position) => ({
         driveId,
         id,
         mentor,
         topic,
         time,
+        date: date ?? '',
         active,
         position,
       })),
@@ -185,33 +221,58 @@ export async function createDrive(tx: Tx, ownerId: string, prepared: Prepared) {
 
 const stale = () =>
   httpError(409, 'Someone updated this drive. Reload the latest version before editing.');
-type Edit = DriveInput & { version: number };
-async function planEdit(db: PrismaClient, id: string, userId: string, data: Edit) {
+type Edit = DriveInput & { version: number; calendarVersion?: number };
+const calendarStale = () =>
+  httpError(409, 'Another drive or break rule changed. Reload and preview the schedule again.');
+async function planEdit(db: Tx, id: string, userId: string, data: Edit) {
   check(Number.isSafeInteger(data?.version) && data.version > 0, 'Drive version required.');
   const previous = await savedSchedule(db, { id, ...writable(userId) });
   if (!previous) throw httpError(403, 'You do not have permission to edit this drive.');
   if (previous.version !== data.version) throw stale();
   check(!previous.fixed, 'Update this pre-allocated schedule from College placements.');
-  const prepared = await prepareDrive(data, false, previous.roster);
-  if (previous.companyId) {
+  const college = previous.company?.college;
+  let calendar: Calendar | undefined;
+  if (college) {
+    if (data.calendarVersion !== undefined && data.calendarVersion !== college.version)
+      throw calendarStale();
+    check(Array.isArray(data.students) && Array.isArray(data.slots), 'Provide students and slots.');
     check(
-      previous.roster.size === prepared.students.length &&
-        prepared.students.every((s) => previous.roster.get(s.id)?.name === s.name),
+      previous.roster.size === data.students.length &&
+        data.students.every((s) => !!s && previous.roster.get(s.id)?.name === s.name),
       'Update shortlisted students from College placements.',
     );
+    if (previous.interviewDate)
+      data = {
+        ...data,
+        slots: data.slots.map((s) => ({ ...s, date: s?.date || previous.interviewDate! })),
+      };
+    calendar = new Calendar(await bookings(db, college.id, id, userId), college.breakMinutes);
   }
-  return { previous, prepared };
+  const prepared = await prepareDrive(data, false, previous.roster, calendar);
+  return { previous, prepared, college };
 }
 
 export async function previewDrive(db: PrismaClient, id: string, userId: string, data: Edit) {
-  const { previous, prepared } = await planEdit(db, id, userId, data);
-  return compareSchedules(previous, prepared);
+  const { previous, prepared, college } = await db.$transaction(
+    (tx) => planEdit(tx, id, userId, data),
+    { isolationLevel: 'RepeatableRead', timeout: 20000 },
+  );
+  return { ...compareSchedules(previous, prepared), calendarVersion: college?.version };
 }
 
 export async function updateDrive(db: PrismaClient, id: string, userId: string, data: Edit) {
-  const { prepared } = await planEdit(db, id, userId, data);
+  const { prepared, college } = await planEdit(db, id, userId, data);
   return db.$transaction(
     async (tx) => {
+      // All calendar writers acquire the college row before the drive row.
+      // Reject the plan if another drive changed after we read the calendar.
+      if (college) {
+        const lock = await tx.college.updateMany({
+          where: { id: college.id, version: college.version },
+          data: { version: { increment: 1 } },
+        });
+        if (!lock.count) throw calendarStale();
+      }
       const change = await tx.drive.updateMany({
         where: { id, version: data.version, ...writable(userId) },
         data: {
