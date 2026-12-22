@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadDriveSheets } from '../src/data.js';
-import { schedule } from '../schedule.mjs';
+import { loadDriveSheets } from '../src/data.ts';
+import { schedule } from '../schedule.ts';
 
 function sample(name) {
   return new File([readFileSync(new URL('../public/' + name, import.meta.url))], name);

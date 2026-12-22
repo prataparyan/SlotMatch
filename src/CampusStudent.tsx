@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import type { StudentActions, Submit } from './workspaceTypes.ts';
+import { errorMessage, type Campus, type CollegeStudent, type PlacementStatus } from '../shared.ts';
+import { useState, useEffect } from 'react';
 import {
   ArrowRight,
   GraduationCap,
@@ -7,10 +9,12 @@ import {
   Building2,
   Clock3,
 } from 'lucide-react';
-import { api } from './utils.js';
-import { StudentNav } from './Student.jsx';
-import { namedCampus } from './collegeDirectory.js';
-import { clock, times } from './data.js';
+import { api } from './utils.ts';
+import { StudentNav } from './Student.tsx';
+import { namedCampus } from './collegeDirectory.ts';
+import { clock, times } from './data.ts';
+
+type StudentStep = 'login' | 'verify' | 'password';
 
 export const statusNames = {
   SCHEDULED: 'Scheduled',
@@ -21,7 +25,7 @@ export const statusNames = {
   INELIGIBLE: 'Ineligible',
   SHORTLISTED: 'Shortlisted',
 };
-export const dayLabel = (value) =>
+export const dayLabel = (value: string | null) =>
   value
     ? new Date(value + 'T00:00:00').toLocaleDateString('en-IN', {
         day: 'numeric',
@@ -29,44 +33,52 @@ export const dayLabel = (value) =>
         year: 'numeric',
       })
     : '';
-export function Status({ value }) {
+export function Status({ value }: { value: PlacementStatus }) {
   return <span className={'appStatus ' + value}>{statusNames[value]}</span>;
 }
 
-export function StudentAccess({ connect, initial, back }) {
+export function StudentAccess({
+  connect,
+  initial,
+  back,
+}: {
+  connect: () => Promise<void>;
+  initial: StudentStep;
+  back: () => void;
+}) {
   const [step, setStep] = useState(initial);
-  const [colleges, setColleges] = useState(null);
+  const [colleges, setColleges] = useState<Campus[] | null>(null);
   const [details, setDetails] = useState({ college: '', enrollmentId: '', name: '' });
   const [by, setBy] = useState('name');
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const login = step === 'login',
     verify = step === 'verify';
-  const change = (key, value) => {
+  const change = (key: keyof typeof details, value: string) => {
     setError('');
     setDetails((d) => ({ ...d, [key]: value }));
   };
-  const next = (s) => {
+  const next = (s: StudentStep) => {
     setStep(s);
     setError('');
   };
   function loadColleges() {
     setError('');
     setColleges(null);
-    api('colleges')
+    api<Campus[]>('colleges')
       .then((list) => {
         setColleges(list);
         if (list.length === 1) change('college', list[0].code);
       })
       .catch((e) => {
         setColleges([]);
-        setError(e.message);
+        setError(errorMessage(e));
       });
   }
   useEffect(() => {
     loadColleges();
   }, []);
-  async function submit(e) {
+  async function submit(e: Submit) {
     e.preventDefault();
     const input = Object.fromEntries(new FormData(e.currentTarget));
     if (!login && !verify && input.password !== input.confirm) {
@@ -91,7 +103,7 @@ export function StudentAccess({ connect, initial, back }) {
       else await api('students/register', 'POST', { ...details, password: input.password });
       await connect();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -158,7 +170,7 @@ export function StudentAccess({ connect, initial, back }) {
               Enrollment ID
               <input
                 required
-                maxLength="60"
+                maxLength={60}
                 name="enrollmentId"
                 value={details.enrollmentId}
                 placeholder="e.g. 20"
@@ -169,7 +181,7 @@ export function StudentAccess({ connect, initial, back }) {
               Full name
               <input
                 required
-                maxLength="60"
+                maxLength={60}
                 name="name"
                 autoComplete="name"
                 value={details.name}
@@ -187,7 +199,7 @@ export function StudentAccess({ connect, initial, back }) {
                 key={by}
                 required
                 name="identifier"
-                maxLength="60"
+                maxLength={60}
                 autoComplete="username"
                 placeholder={by === 'name' ? 'Your registered name' : 'Your enrollment ID'}
               />
@@ -267,7 +279,11 @@ export function StudentAccess({ connect, initial, back }) {
   );
 }
 
-export function Placements({ student, logout, changePassword }) {
+export function Placements({
+  student,
+  logout,
+  changePassword,
+}: StudentActions & { student: CollegeStudent }) {
   const { placements, eligible, name, college, id } = student;
   const [filter, setFilter] = useState('all'),
     [error, setError] = useState('');

@@ -1,9 +1,19 @@
-import React, { useState } from 'react';
+import type { PasswordChange, Submit } from './workspaceTypes.ts';
+import { errorMessage } from '../shared.ts';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Eye, EyeOff, KeyRound, X } from 'lucide-react';
-import { useDialog } from './utils.js';
+import { useDialog } from './utils.ts';
 
-function PasswordField({ label, name, busy }) {
+function PasswordField({
+  label,
+  name,
+  busy,
+}: {
+  label: string;
+  name: 'currentPassword' | 'newPassword' | 'confirmPassword';
+  busy: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const current = name === 'currentPassword';
   return (
@@ -34,19 +44,25 @@ function PasswordField({ label, name, busy }) {
   );
 }
 
-function PasswordDialog({ close, changePassword }) {
+function PasswordDialog({
+  close,
+  changePassword,
+}: {
+  close: () => void;
+  changePassword: PasswordChange;
+}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const dialog = useDialog(() => {
     if (!busy) close();
   });
-  async function submit(e) {
+  async function submit(e: Submit) {
     e.preventDefault();
     if (busy) return;
     const form = new FormData(e.currentTarget);
-    const current = form.get('currentPassword');
-    const next = form.get('newPassword');
+    const current = String(form.get('currentPassword') ?? '');
+    const next = String(form.get('newPassword') ?? '');
     if (next !== form.get('confirmPassword')) return setError('The new passwords do not match.');
     if (current === next) return setError('Choose a password different from your current one.');
     setError('');
@@ -55,7 +71,7 @@ function PasswordDialog({ close, changePassword }) {
       await changePassword(current, next);
       setDone(true);
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -107,7 +123,13 @@ function PasswordDialog({ close, changePassword }) {
   );
 }
 
-export function PasswordButton({ changePassword, disabled }) {
+export function PasswordButton({
+  changePassword,
+  disabled,
+}: {
+  changePassword: PasswordChange;
+  disabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>

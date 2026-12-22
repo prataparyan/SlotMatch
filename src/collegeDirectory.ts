@@ -4,4 +4,4 @@ export const campuses = [
   { code: 'JUIT-GUNA', name: 'JUIT Guna' },
 ];
 
-export const namedCampus = (code) => campuses.find((c) => c.code === code);
+export const namedCampus = (code: string | undefined) => campuses.find((c) => c.code === code);

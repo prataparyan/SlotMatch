@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { api } from './backend/api.mjs';
-import { database } from './backend/database.mjs';
-import { campusDatabases, isSplit } from './backend/campusDatabases.mjs';
-import { start } from './runtime.mjs';
+import { api } from './backend/api.ts';
+import { database } from './backend/database.ts';
+import { campusDatabases, isSplit } from './backend/campusDatabases.ts';
+import { start } from './runtime.ts';
 if (existsSync('.env')) process.loadEnvFile('.env');
 const port = Number(process.env.PORT || 4210);
 if (!process.env.DATABASE_URL && process.env.NODE_ENV === 'production') {
@@ -19,7 +19,7 @@ try {
   server.on('close', () => db.close());
 } catch (error) {
   await db.close();
-  if (error.code !== 'EADDRINUSE') throw error;
+  if (!(error instanceof Error && 'code' in error) || error.code !== 'EADDRINUSE') throw error;
   console.error(
     'Port ' +
       port +

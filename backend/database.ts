@@ -1,3 +1,4 @@
+import { errorMessage } from '../shared.ts';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomBytes } from 'node:crypto';
@@ -6,20 +7,20 @@ import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { root } from '../runtime.mjs';
+import { root } from '../runtime.ts';
 
 async function freePort() {
   const socket = createServer();
-  return new Promise((resolve, reject) => {
+  return new Promise<number>((resolve, reject) => {
     socket.on('error', reject);
     socket.listen(0, '127.0.0.1', () => {
-      const { port } = socket.address();
+      const { port } = socket.address() as import('node:net').AddressInfo;
       socket.close(() => resolve(port));
     });
   });
 }
 
-export async function localPostgres(folder) {
+export async function localPostgres(folder: string) {
   const { default: EmbeddedPostgres } = await import('embedded-postgres');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const databaseDir = join(folder, 'pgdata');
@@ -53,10 +54,13 @@ export async function localPostgres(folder) {
   return { db, url: 'postgresql://slotmatch:' + password + '@127.0.0.1:' + port + '/postgres' };
 }
 
-export async function database({ url, folder = join(root, '.slotmatch') } = {}) {
+export async function database({
+  url,
+  folder = join(root, '.slotmatch'),
+}: { url?: string; folder?: string } = {}) {
   const local = url ? null : await localPostgres(folder);
-  const connectionString = url || local.url;
-  let prisma;
+  const connectionString = url || local!.url;
+  let prisma: PrismaClient | undefined;
   const close = async () => {
     try {
       await prisma?.$disconnect();
@@ -90,7 +94,7 @@ export async function database({ url, folder = join(root, '.slotmatch') } = {}) 
     await close();
     throw Error(
       'Database connection or migration failed. ' +
-        String(err.message).replaceAll(connectionString, '[database URL]'),
+        errorMessage(err).replaceAll(connectionString, '[database URL]'),
     );
   }
 }

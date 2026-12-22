@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { handle } from '../backend/auth.mjs';
-import { localFolder } from '../backend/campusDatabases.mjs';
-import { splitColleges } from '../backend/splitColleges.mjs';
+import { handle } from '../backend/auth.ts';
+import { localFolder } from '../backend/campusDatabases.ts';
+import { splitColleges } from '../backend/splitColleges.ts';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 if (process.env.DATABASE_URL || process.env.NODE_ENV === 'production')

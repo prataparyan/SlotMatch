@@ -1,3 +1,12 @@
+import {
+  errorMessage,
+  type Drive,
+  type DriveInput,
+  type DriveSummary,
+  type Session,
+  type StudentLogin,
+} from '../shared.ts';
+import type { Submit, WorkspaceActions, WorkspaceProps, Action } from './workspaceTypes.ts';
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -13,21 +22,21 @@ import {
   UsersRound,
   Trash2,
 } from 'lucide-react';
-import { api, useDialog } from './utils.js';
-import { StudentAccess, Placements } from './CampusStudent.jsx';
-import { StudentHome } from './Student.jsx';
-import { PasswordButton } from './PasswordButton.jsx';
-import { demo } from './data.js';
-import { campuses } from './collegeDirectory.js';
-import { campusOwner } from './campusOwner.js';
+import { api, useDialog } from './utils.ts';
+import { StudentAccess, Placements } from './CampusStudent.tsx';
+import { StudentHome } from './Student.tsx';
+import { PasswordButton } from './PasswordButton.tsx';
+import { demo } from './data.ts';
+import { campuses } from './collegeDirectory.ts';
+import { campusOwner } from './campusOwner.ts';
 
 const roleName = { OWNER: 'Owner', COORDINATOR: 'Coordinator', VIEWER: 'Viewer' };
-export function roster({ students, slots, name, sample }) {
+export function roster({ students, slots, name, sample }: DriveInput): DriveInput {
   return { students, slots, name, sample };
 }
-function legacy() {
+function legacy(): DriveInput | null {
   try {
-    const value = JSON.parse(localStorage.getItem('slotmatch-drive-v1'));
+    const value = JSON.parse(localStorage.getItem('slotmatch-drive-v1') ?? 'null');
     if (
       Array.isArray(value?.students) &&
       Array.isArray(value?.slots) &&
@@ -38,13 +47,21 @@ function legacy() {
   return null;
 }
 
-function SignIn({ connect, expired, isolated }) {
-  const [campus, setCampus] = useState('');
+function SignIn({
+  connect,
+  expired,
+  isolated,
+}: {
+  connect: () => Promise<void>;
+  expired: boolean;
+  isolated: boolean;
+}) {
+  const [campus, setCampus] = useState<'' | 'login' | 'verify'>('');
   const [code, selectCode] = useState('');
   const [register, setRegister] = useState(false);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  async function submit(e) {
+  async function submit(e: Submit) {
     e.preventDefault();
     const input = new FormData(e.currentTarget);
     setBusy(true);
@@ -53,7 +70,7 @@ function SignIn({ connect, expired, isolated }) {
       await api(register ? 'register' : 'login', 'POST', Object.fromEntries(input));
       await connect();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -195,10 +212,14 @@ function SignIn({ connect, expired, isolated }) {
   );
 }
 
-export function Workspace({ children }) {
+export function Workspace({
+  children,
+}: {
+  children: (drive: Drive | null, workspace: WorkspaceActions) => React.ReactNode;
+}) {
   const [isolated, setIsolated] = useState(false);
-  const [account, setAccount] = useState(null),
-    [drive, setDrive] = useState(null);
+  const [account, setAccount] = useState<Session | null>(null),
+    [drive, setDrive] = useState<Drive | null>(null);
   const [error, setError] = useState(''),
     [expired, setExpired] = useState(false);
   const [changed, setChanged] = useState(false),
@@ -211,17 +232,17 @@ export function Workspace({ children }) {
     const timer = setTimeout(() => setDeleted(''), 4500);
     return () => clearTimeout(timer);
   }, [deleted]);
-  function reset(reason) {
+  function reset(reason: boolean) {
     epoch.current++;
     setDeleted('');
     setDrive(null);
-    setAccount({ username: null });
+    setAccount({ username: null, drives: [] });
     setChanged(false);
     setError('');
     setExpired(reason);
     history.replaceState(null, '', location.pathname);
   }
-  function display(record, remount = false) {
+  function display(record: Drive | null, remount = false) {
     epoch.current++;
     setDrive(record);
     setChanged(false);
@@ -233,7 +254,7 @@ export function Workspace({ children }) {
     const token = ++epoch.current;
     setError('');
     try {
-      const session = await api('session');
+      const session = await api<Session>('session');
       if (token !== epoch.current) return;
       setIsolated(!!session.isolated);
       if (!session.username) {
@@ -249,13 +270,13 @@ export function Workspace({ children }) {
       }
       const active =
         session.drives.find((d) => d.id === location.hash.slice(1)) || session.drives[0];
-      const record = active ? await api('drives/' + active.id) : null;
+      const record = active ? await api<Drive>('drives/' + active.id) : null;
       if (token !== epoch.current) return;
       setAccount(session);
       setExpired(false);
       display(record, true);
     } catch (e) {
-      setError(e.message);
+      setError(errorMessage(e));
     }
   }
   useEffect(() => {
@@ -264,11 +285,11 @@ export function Workspace({ children }) {
   useEffect(() => {
     if (!account?.username) return;
     let cancelled = false;
-    async function refresh() {
+    const refresh = async () => {
       if (document.hidden) return;
       const token = epoch.current;
       try {
-        const session = await api('session');
+        const session = await api<Session>('session');
         if (cancelled || token !== epoch.current) return;
         if (
           session.username !== account.username ||
@@ -296,7 +317,7 @@ export function Workspace({ children }) {
       } catch {
         /* Edits still require a successful versioned write. */
       }
-    }
+    };
     const timer = setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     return () => {
@@ -324,29 +345,38 @@ export function Workspace({ children }) {
     await send('logout', 'POST', {});
     reset(false);
   }
-  function changePassword(currentPassword, newPassword) {
-    return send('change-password', 'POST', { currentPassword, newPassword });
+  async function changePassword(currentPassword: string, newPassword: string) {
+    await send('change-password', 'POST', { currentPassword, newPassword });
   }
   if (account.role === 'STUDENT') {
-    const Dashboard = account.student.placements ? Placements : StudentHome;
-    return <Dashboard student={account.student} logout={logout} changePassword={changePassword} />;
+    const { student } = account;
+    return 'placements' in student ? (
+      <Placements student={student} logout={logout} changePassword={changePassword} />
+    ) : (
+      <StudentHome student={student} logout={logout} changePassword={changePassword} />
+    );
   }
-  async function send(path, method, payload) {
+  async function send<T = unknown>(path: string, method?: string, payload?: unknown): Promise<T> {
     try {
-      return await api(path, method, payload);
+      return await api<T>(path, method, payload);
     } catch (e) {
-      if (e.status === 401) reset(true);
-      if ([403, 409, 404].includes(e.status)) setChanged(true);
+      if (e instanceof Error && 'status' in e) {
+        if (e.status === 401) reset(true);
+        if (e.status === 403 || e.status === 409 || e.status === 404) setChanged(true);
+      }
       throw e;
     }
   }
-  async function create(data) {
-    const record = await send('drives', 'POST', roster(data));
+  async function create(data: DriveInput) {
+    const record = await send<Drive>('drives', 'POST', roster(data));
     display(record, true);
     if (data === old) setOld(null);
   }
-  const target = drive && 'drives/' + drive.id;
-  const controls = {
+  function currentDrive() {
+    if (!drive) throw Error('Choose a drive first.');
+    return drive;
+  }
+  const controls: WorkspaceActions = {
     isolated,
     username: account.username,
     campus: send,
@@ -356,28 +386,37 @@ export function Workspace({ children }) {
     logout,
     changePassword,
     studentLogin: async (studentId, action) => {
-      const result = await send(target + '/student-login', 'POST', {
+      const drive = currentDrive();
+      const result = await send<StudentLogin>('drives/' + drive.id + '/student-login', 'POST', {
         studentId,
         action,
         version: drive.version,
       });
       const students = drive.students.map((s) =>
-        s.id === studentId ? { ...s, login: result.username } : s,
+        s.id === studentId ? { ...s, login: result.username ?? undefined } : s,
       );
       display({ ...drive, version: result.version, students });
       return result;
     },
-    list: async () => (await send('session')).drives,
+    list: async () => {
+      const session = await send<Session>('session');
+      if (!session.username || session.role === 'STUDENT') throw Error('Sign in as an organizer.');
+      return session.drives;
+    },
     deleteDrive: async ({ id, version, name }) => {
       await send('drives/' + id, 'DELETE', { version });
       await connect();
       setDeleted(name);
     },
-    open: async (id) => display(await send('drives/' + id), true),
-    save: async (data) =>
-      display(await send(target, 'PUT', { ...roster(data), version: drive.version })),
-    share: async (username, role) =>
-      display(await send(target + '/members', 'PUT', { username, role, version: drive.version })),
+    open: async (id) => display(await send<Drive>('drives/' + id), true),
+    save: async (data) => {
+      const { id, version } = currentDrive();
+      display(await send<Drive>('drives/' + id, 'PUT', { ...roster(data), version }));
+    },
+    share: async (username, role) => {
+      const { id, version } = currentDrive();
+      display(await send<Drive>('drives/' + id + '/members', 'PUT', { username, role, version }));
+    },
     changed,
   };
   return (
@@ -392,7 +431,15 @@ export function Workspace({ children }) {
   );
 }
 
-function DeleteDriveDialog({ drive, close, onDelete }) {
+function DeleteDriveDialog({
+  drive,
+  close,
+  onDelete,
+}: {
+  drive: DriveSummary;
+  close: () => void;
+  onDelete: WorkspaceActions['deleteDrive'];
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dialog = useDialog(() => {
@@ -405,7 +452,7 @@ function DeleteDriveDialog({ drive, close, onDelete }) {
     try {
       await onDelete(drive);
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
       setBusy(false);
     }
   }
@@ -452,18 +499,18 @@ function DeleteDriveDialog({ drive, close, onDelete }) {
   );
 }
 
-export function DrivePanel({ workspace, drive }) {
-  const [list, setList] = useState([]);
-  const [selected, setSelected] = useState(null);
+export function DrivePanel({ workspace, drive }: WorkspaceProps) {
+  const [list, setList] = useState<DriveSummary[]>([]);
+  const [selected, setSelected] = useState<DriveSummary | null>(null);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
-  async function run(fn) {
+  async function run(fn: Action) {
     setBusy(true);
     setError('');
     try {
       await fn();
     } catch (e) {
-      setError(e.message);
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -527,13 +574,13 @@ export function DrivePanel({ workspace, drive }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const name = new FormData(e.target).get('name');
+          const name = String(new FormData(e.currentTarget).get('name') ?? '');
           run(() => workspace.create({ name, students: [], slots: [] }));
         }}
       >
         <label>
           New drive name
-          <input name="name" required maxLength="60" placeholder="e.g. January mock interviews" />
+          <input name="name" required maxLength={60} placeholder="e.g. January mock interviews" />
         </label>
         <button className="full primary" disabled={busy}>
           <CalendarPlus />
@@ -552,7 +599,7 @@ export function DrivePanel({ workspace, drive }) {
           <button
             className="full"
             disabled={busy}
-            onClick={() => run(() => workspace.create(workspace.old))}
+            onClick={() => run(() => workspace.create(workspace.old!))}
           >
             Import browser drive <Upload />
           </button>
@@ -567,16 +614,18 @@ export function DrivePanel({ workspace, drive }) {
   );
 }
 
-export function SharePanel({ workspace, drive }) {
+export function SharePanel({ workspace, drive }: WorkspaceProps & { drive: Drive }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  async function assign(username, role) {
+  async function assign(username: string, role: FormDataEntryValue | null) {
+    if (role !== 'VIEWER' && role !== 'COORDINATOR' && role !== 'REMOVE')
+      return setError('Invalid access level.');
     setBusy(true);
     setError('');
     try {
       await workspace.share(username, role);
     } catch (e) {
-      setError(e.message);
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -591,7 +640,7 @@ export function SharePanel({ workspace, drive }) {
         onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
-          assign(f.get('username'), f.get('role'));
+          assign(String(f.get('username') ?? ''), f.get('role'));
         }}
       >
         <label>
@@ -617,7 +666,7 @@ export function SharePanel({ workspace, drive }) {
       <div className="accessRow">
         <b>@{drive.owner}</b> Owner
       </div>
-      {drive.members.map((m) => (
+      {drive.members?.map((m) => (
         <div className="accessRow" key={m.username}>
           <b>@{m.username}</b>
           <select

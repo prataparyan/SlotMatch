@@ -1,23 +1,38 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Router } from 'express';
+import type { Campus, CollegeDetails, Student, Slot, SheetRow } from '../shared.ts';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { campuses, namedCampus } from '../src/collegeDirectory.js';
-import { requireInput as check } from '../runtime.mjs';
-import { httpError, prepareDrive, insertRoster } from './drives.mjs';
-import { clean, enrollmentId, nameKey } from './enrollment.mjs';
-import { applicationStatus, eligibility, slotTime } from '../src/placementFields.js';
+import { campuses, namedCampus } from '../src/collegeDirectory.ts';
+import { requireInput as check } from '../runtime.ts';
+import { httpError, prepareDrive, insertRoster } from './drives.ts';
+import { clean, enrollmentId, nameKey } from './enrollment.ts';
+import { applicationStatus, eligibility, slotTime } from '../src/placementFields.ts';
 import {
   exampleRoster,
   exampleApplications,
   exampleSlots,
   exampleAllocations,
-} from '../src/campusExample.js';
+} from '../src/campusExample.ts';
+
+type Tx = Prisma.TransactionClient;
+interface PlacementInput {
+  company: string;
+  driveId?: string;
+  name?: string;
+  date?: string;
+  version?: number;
+  fixed?: boolean;
+  applications: SheetRow[];
+  slots?: SheetRow[];
+}
 
 const options = { timeout: 30000 };
-const basics = { id: true, code: true, name: true, version: true };
+const basics = { id: true, code: true, name: true, version: true } as const;
 const stale = () => httpError(409, 'This record has changed. Reopen College and retry.');
 const unavailable = () => httpError(403, 'Only this college’s owner can manage its records.');
 
-function field(value, label, limit = 60) {
+function field(value: unknown, label: string, limit = 60) {
   const result = clean(value);
   check(
     result && result.length <= limit && !result.includes('\0'),
@@ -26,7 +41,7 @@ function field(value, label, limit = 60) {
   return result;
 }
 
-function rows(input, convert) {
+function rows<T>(input: SheetRow[], convert: (row: SheetRow, id: string, line: string) => T) {
   check(
     Array.isArray(input) && input.length > 0 && input.length <= 2000,
     'Use a sheet with 1 to 2,000 rows.',
@@ -41,7 +56,7 @@ function rows(input, convert) {
     return convert(row, id, line);
   });
 }
-function checkSheet(input, code) {
+function checkSheet(input: SheetRow[], code: string) {
   check(Array.isArray(input) && input.length <= 2000, 'Use a sheet with up to 2,000 rows.');
   if (!namedCampus(code) && !input.some((r) => r?.college_code !== undefined)) return;
   for (const [i, row] of input.entries()) {
@@ -52,7 +67,7 @@ function checkSheet(input, code) {
   }
 }
 
-function roster(input, code) {
+function roster(input: SheetRow[], code: string) {
   checkSheet(input, code);
   return rows(input, (row, id, line) => {
     const name = field(row.name, 'a student name in ' + line);
@@ -73,7 +88,7 @@ function roster(input, code) {
   });
 }
 
-async function getCollege(tx, ownerId, id) {
+async function getCollege(tx: Tx, ownerId: string, id: string): Promise<CollegeDetails> {
   const college = await tx.college.findFirst({
     where: { id, ownerId },
     select: {
@@ -125,11 +140,17 @@ async function getCollege(tx, ownerId, id) {
         };
       }),
     )
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   return { ...info, students, drives };
 }
 
-async function placement(tx, ownerId, { id: collegeId, code }, input, records) {
+async function placement(
+  tx: Tx,
+  ownerId: string,
+  { id: collegeId, code }: { id: string; code: string },
+  input: PlacementInput,
+  records: { id: string; name: string; eligible: boolean }[],
+) {
   checkSheet(input.applications, code);
   if (input.slots !== undefined) checkSheet(input.slots, code);
   const company = field(input.company, 'a company name');
@@ -146,8 +167,8 @@ async function placement(tx, ownerId, { id: collegeId, code }, input, records) {
     );
   }
   const fixed = input.fixed === true;
-  const students = [],
-    slots = [];
+  const students: Student[] = [],
+    slots: Slot[] = [];
   const people = new Map(records.map((r) => [r.id, r]));
   const apps = rows(input.applications, (r, id, line) => {
     const person = people.get(id);
@@ -200,7 +221,7 @@ async function placement(tx, ownerId, { id: collegeId, code }, input, records) {
   }
   const prepared = await prepareDrive({ name, students, slots }, fixed);
   const data = { name, interviewDate, fixed, edges: prepared.result.edges };
-  let id;
+  let id: string;
   if (input.driveId !== undefined) {
     check(
       typeof input.driveId === 'string' &&
@@ -232,7 +253,7 @@ async function placement(tx, ownerId, { id: collegeId, code }, input, records) {
 }
 
 // Serialize edits to a college's sheets. Concurrent claims update only the login field.
-async function lockCollege(tx, id, ownerId, version) {
+async function lockCollege(tx: Tx, id: string, ownerId: string, version: number) {
   check(Number.isSafeInteger(version) && version > 0, 'College version required.');
   const [college] = await tx.college.updateManyAndReturn({
     where: { id, ownerId, version },
@@ -246,7 +267,12 @@ async function lockCollege(tx, id, ownerId, version) {
   return college;
 }
 
-async function importRoster(tx, id, ownerId, input) {
+async function importRoster(
+  tx: Tx,
+  id: string,
+  ownerId: string,
+  input: { version: number; rows: SheetRow[] },
+) {
   const college = await lockCollege(tx, id, ownerId, input.version);
   const incoming = roster(input.rows, college.code);
   const existing = await tx.enrollment.findMany({
@@ -284,7 +310,12 @@ async function importRoster(tx, id, ownerId, input) {
   if (additions.length) await tx.enrollment.createMany({ data: additions });
 }
 
-export async function insertCollege(tx, ownerId, { code, name, rows }, drives) {
+export async function insertCollege(
+  tx: Tx,
+  ownerId: string,
+  { code, name, rows }: Campus & { rows: SheetRow[] },
+  drives: PlacementInput[],
+) {
   const records = roster(rows, code);
   const college = await tx.college.create({ data: { ownerId, name, code } });
   await tx.enrollment.createMany({ data: records.map((r) => ({ ...r, collegeId: college.id })) });
@@ -292,7 +323,7 @@ export async function insertCollege(tx, ownerId, { code, name, rows }, drives) {
   return college.id;
 }
 
-export function installColleges(app, db) {
+export function installColleges(app: Router, db: PrismaClient) {
   app.get('/api/campuses', async (req, res) =>
     res.json(
       await db.college.findMany({
@@ -357,7 +388,8 @@ export function installColleges(app, db) {
       }, options);
       res.status(201).json(college);
     } catch (e) {
-      if (e.code === 'P2002') throw httpError(409, 'This college code is already in use.');
+      if (e instanceof Error && 'code' in e && e.code === 'P2002')
+        throw httpError(409, 'This college code is already in use.');
       throw e;
     }
   });

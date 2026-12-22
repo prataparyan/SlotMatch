@@ -1,11 +1,13 @@
-import { installColleges } from './colleges.mjs';
+import type { PrismaClient } from '@prisma/client';
+import type { Session } from '../shared.ts';
+import { installColleges } from './colleges.ts';
 import express from 'express';
-import { requireInput as check } from '../runtime.mjs';
-import { schedule } from '../schedule.mjs';
-import { handle, installAuth, tokenFor } from './auth.mjs';
-import { campuses } from '../src/collegeDirectory.js';
-import { campusOwner } from '../src/campusOwner.js';
-import { studentSession, changeStudentLogin } from './student.mjs';
+import { requireInput as check } from '../runtime.ts';
+import { schedule } from '../schedule.ts';
+import { handle, installAuth, tokenFor } from './auth.ts';
+import { campuses } from '../src/collegeDirectory.ts';
+import { campusOwner } from '../src/campusOwner.ts';
+import { studentSession, changeStudentLogin } from './student.ts';
 import {
   httpError,
   listDrives,
@@ -15,9 +17,9 @@ import {
   getDrive,
   shareDrive,
   updateDrive,
-} from './drives.mjs';
+} from './drives.ts';
 
-export function api(db) {
+export function api(db: PrismaClient | Map<string, PrismaClient>) {
   const app = express();
   app.disable('x-powered-by');
   app.use('/api', (req, res, next) => {
@@ -33,14 +35,14 @@ export function api(db) {
   });
   app.use(express.json({ limit: '2mb' }));
   const isolated = db instanceof Map;
-  app.get('/api/health', async (req, res) => {
+  app.get('/api/health', async (_req, res) => {
     const clients = isolated ? [...db.values()] : [db];
     await Promise.all(clients.map((client) => client.$queryRaw`SELECT 1`));
     res.json({ ok: true });
   });
   if (isolated) {
     const routes = new Map([...db].map(([code, client]) => [code, campusRoutes(client, true)]));
-    app.get('/api/colleges', (req, res) => res.json(campuses));
+    app.get('/api/colleges', (_req, res) => res.json(campuses));
     // Only public sign-in endpoints can select a campus. After login the entire
     // cookie (including the database prefix) is checked in that database.
     app.post(
@@ -51,7 +53,7 @@ export function api(db) {
         '/api/students/register',
         '/api/students/verify',
       ],
-      (req, res, next) => {
+      (req, _res, next) => {
         let code = String(req.body?.college ?? '')
           .trim()
           .toUpperCase();
@@ -71,7 +73,7 @@ export function api(db) {
     app.use((req, res, next) => {
       if (!/^\/api(?:\/|$)/i.test(req.path)) return next();
       const code = req.campusCode || tokenFor(req)?.split('.')[0];
-      const route = routes.get(code);
+      const route = code && routes.get(code);
       if (!route) {
         if (req.path === '/api/session' && req.method === 'GET')
           return res.json({ username: null, drives: [], isolated: true });
@@ -83,27 +85,35 @@ export function api(db) {
       return route(req, res, next);
     });
   } else app.use(campusRoutes(db, false));
-  app.use((err, req, res, next) => {
-    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
-    if (err.status === 413) return res.status(413).json({ error: 'Use a roster under 2 MB.' });
-    if (err.status >= 400 && err.status <= 503 && err.status !== 500)
-      return res.status(err.status).json({ error: err.message });
-    console.error('Request failed', err.name, err.code);
-    res.status(500).json({ error: 'Unable to complete this request. Please retry.' });
-  });
+  app.use(
+    (
+      err: Error & { type?: string; status?: number; code?: string },
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      if (err.type === 'entity.parse.failed')
+        return res.status(400).json({ error: 'Invalid JSON.' });
+      if (err.status === 413) return res.status(413).json({ error: 'Use a roster under 2 MB.' });
+      if (err.status && err.status >= 400 && err.status <= 503 && err.status !== 500)
+        return res.status(err.status).json({ error: err.message });
+      console.error('Request failed', err.name, err.code);
+      res.status(500).json({ error: 'Unable to complete this request. Please retry.' });
+    },
+  );
   return app;
 }
 
-function campusRoutes(db, isolated) {
+function campusRoutes(db: PrismaClient, isolated: boolean) {
   const app = express.Router();
   installAuth(app, db);
   app.get('/api/session', async (req, res) => {
-    const info = req.user.studentOnly
+    const info: Session = req.user.studentOnly
       ? await studentSession(db, req.user)
       : { username: req.user.username, drives: await listDrives(db, req.user.id) };
     res.json(isolated ? { ...info, isolated: true, campusCode: req.campusCode } : info);
   });
-  app.use('/api', (req, res, next) => {
+  app.use('/api', (req, _res, next) => {
     if (req.user.studentOnly)
       throw httpError(403, 'Student accounts can only view their own session.');
     next();
@@ -116,7 +126,7 @@ function campusRoutes(db, isolated) {
     });
     res.status(201).json(drive);
   });
-  app.param('id', (req, res, next, id) => {
+  app.param('id', (_req, _res, next, id) => {
     check(/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id), 'Invalid drive.');
     next();
   });
@@ -141,6 +151,6 @@ function campusRoutes(db, isolated) {
     const username = handle(req.body?.username);
     res.json(await shareDrive(db, req.params.id, req.user.id, { ...req.body, username }));
   });
-  app.use('/api', (req, res) => res.status(404).json({ error: 'Unknown endpoint.' }));
+  app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown endpoint.' }));
   return app;
 }

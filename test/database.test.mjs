@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { api } from '../backend/api.mjs';
-import { database } from '../backend/database.mjs';
-import { demo } from '../src/data.js';
+import { api } from '../backend/api.ts';
+import { database } from '../backend/database.ts';
+import { demo } from '../src/data.ts';
 
 test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'slotmatch-integration-'));

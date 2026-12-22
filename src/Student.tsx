@@ -1,9 +1,15 @@
-import React, { useState } from 'react';
+import type { StudentActions, WorkspaceActions } from './workspaceTypes.ts';
+import { errorMessage, type IssuedStudent, type Student, type StudentLogin } from '../shared.ts';
+import { useState } from 'react';
 import { CheckCircle2, Clock3, KeyRound, LogOut, UserRound, BookOpen } from 'lucide-react';
-import { times, clock } from './data.js';
-import { PasswordButton } from './PasswordButton.jsx';
+import { times, clock } from './data.ts';
+import { PasswordButton } from './PasswordButton.tsx';
 
-export function StudentNav({ logout, changePassword, onError }) {
+export function StudentNav({
+  logout,
+  changePassword,
+  onError,
+}: StudentActions & { onError: (message: string) => void }) {
   return (
     <nav>
       <div className="wrap studentNav">
@@ -23,7 +29,11 @@ export function StudentNav({ logout, changePassword, onError }) {
   );
 }
 
-export function StudentHome({ student, logout, changePassword }) {
+export function StudentHome({
+  student,
+  logout,
+  changePassword,
+}: StudentActions & { student: IssuedStudent }) {
   const { name, id, drive, topic, slot } = student;
   const [error, setError] = useState('');
   const end = slot && times[(times.indexOf(slot.time) + 1) % times.length];
@@ -50,7 +60,7 @@ export function StudentHome({ student, logout, changePassword }) {
             {slot ? (
               <>
                 <h2>
-                  {clock(slot.time)} – {clock(end)}
+                  {clock(slot.time)} – {clock(end!)}
                 </h2>
                 <span>30 minutes</span>
               </>
@@ -87,8 +97,16 @@ export function StudentHome({ student, logout, changePassword }) {
   );
 }
 
-export function StudentLoginPanel({ student, workspace, close }) {
-  const [issued, setIssued] = useState(null);
+export function StudentLoginPanel({
+  student,
+  workspace,
+  close,
+}: {
+  student: Student;
+  workspace: WorkspaceActions;
+  close: () => void;
+}) {
+  const [issued, setIssued] = useState<Extract<StudentLogin, { password: string }> | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function manage() {
@@ -99,7 +117,7 @@ export function StudentLoginPanel({ student, workspace, close }) {
       if (result.password) setIssued(result);
       else close();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }

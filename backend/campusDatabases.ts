@@ -1,11 +1,12 @@
+import type { PrismaClient } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
-import { campuses } from '../src/collegeDirectory.js';
-import { campusOwner } from '../src/campusOwner.js';
-import { database, localPostgres } from './database.mjs';
-import { root } from '../runtime.mjs';
+import { campuses } from '../src/collegeDirectory.ts';
+import { campusOwner } from '../src/campusOwner.ts';
+import { database, localPostgres } from './database.ts';
+import { root } from '../runtime.ts';
 
 export const localFolder = join(root, '.slotmatch');
 export const campusFolder = join(localFolder, 'campuses');
@@ -19,7 +20,7 @@ export const dbNames = new Map([
   ['JUIT-GUNA', 'slotmatch_guna'],
 ]);
 
-async function provision(url, folder) {
+async function provision(url: string, folder: string) {
   const admin = new pg.Client({ connectionString: url });
   await admin.connect();
   try {
@@ -52,7 +53,7 @@ export async function campusDatabases(folder = campusFolder, { create = false } 
         : 'Missing campus database cluster. Restore the campus backup.',
     );
   const local = await localPostgres(folder);
-  const clients = new Map();
+  const clients = new Map<string, PrismaClient>();
   const close = async () => {
     try {
       await Promise.all([...clients.values()].map((client) => client.$disconnect()));
@@ -64,6 +65,7 @@ export async function campusDatabases(folder = campusFolder, { create = false } 
     if (create) await provision(local.url, folder);
     for (const { code } of campuses) {
       const name = dbNames.get(code);
+      if (!name) throw Error('Missing campus database for ' + code);
       const url = new URL(local.url);
       url.username = name;
       url.password = readFileSync(join(folder, name + '.secret'), 'utf8').trim();

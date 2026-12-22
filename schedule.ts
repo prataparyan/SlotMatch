@@ -1,14 +1,15 @@
-import { solve, requireInput as check } from './runtime.mjs';
-const text = (x, n = 60) =>
+import type { Timetable, Schedule, MatchingPlan } from './shared.ts';
+import { solve, requireInput as check } from './runtime.ts';
+const text = (x: unknown, n = 60) =>
   typeof x === 'string' && x.trim().length > 0 && x.length <= n && !/[\r\n\0]/.test(x);
-const validTime = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
-const topic = (x) => x.trim().toLowerCase();
-export async function schedule({ students, slots }, fixed = false) {
+const validTime = (x: unknown) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
+const topic = (x: string) => x.trim().toLowerCase();
+export async function schedule({ students, slots }: Timetable, fixed = false): Promise<Schedule> {
   check(Array.isArray(students) && students.length <= 2000, 'Use up to 2,000 students.');
   check(Array.isArray(slots) && slots.length <= 2000, 'Use up to 2,000 slots.');
-  const ids = new Set(),
-    used = new Set(),
-    free = new Map();
+  const ids = new Set<string>(),
+    used = new Set<string>(),
+    free = new Map<string, number[]>();
   slots.forEach((s, i) => {
     check(
       s &&
@@ -27,12 +28,12 @@ export async function schedule({ students, slots }, fixed = false) {
     if (s.active) {
       const slot = topic(s.topic) + '/' + s.time;
       if (!free.has(slot)) free.set(slot, []);
-      free.get(slot).push(i);
+      free.get(slot)!.push(i);
     }
   });
   ids.clear();
-  const edges = [],
-    eligible = [];
+  const edges: string[] = [],
+    eligible: number[] = [];
   students.forEach((s, i) => {
     check(
       s &&
@@ -63,14 +64,14 @@ export async function schedule({ students, slots }, fixed = false) {
     [students.length, slots.length, edges.length].join(' ') + '\n' + edges.join('\n') + '\n';
   const output = (await solve(input, ['--compare'])).split(/\s+/).map(Number);
   let index = 0;
-  function read() {
+  function read(): MatchingPlan {
     const n = output[index++];
     const matches = Array.from({ length: n }, () => ({
       student: students[output[index++] - 1].id,
       slot: slots[output[index++] - 1].id,
     }));
     const assigned = new Set(matches.map((x) => x.student));
-    const waiting = students.flatMap((s, i) =>
+    const waiting = students.flatMap<MatchingPlan['waiting'][number]>((s, i) =>
       assigned.has(s.id)
         ? []
         : [{ student: s.id, reason: eligible[i] ? 'Slots full' : 'No compatible slot' }],

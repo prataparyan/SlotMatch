@@ -1,9 +1,16 @@
-import { schedule } from '../schedule.mjs';
-import { requireInput as check } from '../runtime.mjs';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Drive, DriveSummary, DriveInput, MemberRole, Schedule } from '../shared.ts';
+import { schedule } from '../schedule.ts';
+import { requireInput as check } from '../runtime.ts';
 
-const username = { select: { username: true } };
-const readable = (userId) => ({ OR: [{ ownerId: userId }, { members: { some: { userId } } }] });
-const writable = (userId) => ({
+type Tx = Prisma.TransactionClient;
+type Prepared = Awaited<ReturnType<typeof prepareDrive>>;
+
+const username = { select: { username: true } } as const;
+const readable = (userId: string): Prisma.DriveWhereInput => ({
+  OR: [{ ownerId: userId }, { members: { some: { userId } } }],
+});
+const writable = (userId: string): Prisma.DriveWhereInput => ({
   OR: [{ ownerId: userId }, { members: { some: { userId, role: 'COORDINATOR' } } }],
 });
 const identity = {
@@ -20,8 +27,9 @@ const identity = {
   fixed: true,
   interviewDate: true,
   members: { select: { userId: true, role: true, user: username } },
-};
-function summary(row, userId) {
+} as const satisfies Prisma.DriveSelect;
+type DriveRow = Prisma.DriveGetPayload<{ select: typeof identity }>;
+function summary(row: DriveRow, userId: string): DriveSummary {
   const owner = row.ownerId === userId;
   return {
     id: row.id,
@@ -34,17 +42,17 @@ function summary(row, userId) {
     owner: row.owner.username,
     version: row.version,
     sample: row.sample,
-    updatedAt: row.updatedAt,
-    role: owner ? 'OWNER' : row.members.find((m) => m.userId === userId).role,
+    updatedAt: row.updatedAt.toISOString(),
+    role: owner ? 'OWNER' : row.members.find((m) => m.userId === userId)!.role,
     ...(owner && {
       members: row.members.map((m) => ({ username: m.user.username, role: m.role })),
     }),
   };
 }
-export function httpError(status, message) {
+export function httpError(status: number, message: string) {
   return Object.assign(new Error(message), { status });
 }
-export async function listDrives(db, userId) {
+export async function listDrives(db: PrismaClient, userId: string) {
   const rows = await db.drive.findMany({
     where: readable(userId),
     select: identity,
@@ -53,8 +61,8 @@ export async function listDrives(db, userId) {
   return rows.map((row) => summary(row, userId));
 }
 
-const key = (topic, time) => topic.trim().toLowerCase() + '/' + time;
-async function read(tx, id, userId) {
+const key = (topic: string, time: string) => topic.trim().toLowerCase() + '/' + time;
+async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
   const row = await tx.drive.findFirst({
     where: { id, ...readable(userId) },
     select: {
@@ -79,14 +87,14 @@ async function read(tx, id, userId) {
   });
   if (!row) throw httpError(404, 'Drive unavailable. Check your access.');
   const { slots } = row;
-  const result = {
+  const result: Schedule = {
     edges: row.edges,
     greedy: { matches: [], waiting: [] },
     optimized: { matches: [], waiting: [] },
   };
   const available = new Set(slots.filter((s) => s.active).map((s) => key(s.topic, s.time)));
   const students = row.students.map(({ assignments, login, ...student }) => {
-    for (const strategy of ['greedy', 'optimized']) {
+    for (const strategy of ['greedy', 'optimized'] as const) {
       const match = assignments.find((a) => a.strategy === strategy);
       if (match) result[strategy].matches.push({ student: student.id, slot: match.slotId });
       else
@@ -101,10 +109,10 @@ async function read(tx, id, userId) {
   });
   return { ...summary(row, userId), students, slots, result };
 }
-export const getDrive = (db, id, userId) =>
+export const getDrive = (db: PrismaClient, id: string, userId: string) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
 
-export async function prepareDrive(data, fixed = false) {
+export async function prepareDrive(data: DriveInput, fixed = false) {
   check(
     typeof data?.name === 'string' &&
       data.name.trim() &&
@@ -124,13 +132,18 @@ export async function prepareDrive(data, fixed = false) {
 }
 
 // The version check, roster changes and both matching strategies commit together.
-export async function insertRoster(tx, driveId, { students, slots, result }, logins = new Map()) {
+export async function insertRoster(
+  tx: Tx,
+  driveId: string,
+  { students, slots, result }: Prepared,
+  logins = new Map<string, { name: string; loginId: string | null }>(),
+) {
   const mentors = [...new Set(slots.map((s) => s.mentor))];
   if (students.length)
     await tx.student.createMany({
       data: students.map(({ id, name, topic, times }, position) => ({
         driveId,
-        loginId: logins.get(id)?.name === name ? logins.get(id).loginId : null,
+        loginId: logins.get(id)?.name === name ? logins.get(id)!.loginId : null,
         position,
         id,
         name,
@@ -152,7 +165,7 @@ export async function insertRoster(tx, driveId, { students, slots, result }, log
         position,
       })),
     });
-  const rows = ['greedy', 'optimized'].flatMap((strategy) =>
+  const rows = (['greedy', 'optimized'] as const).flatMap((strategy) =>
     result[strategy].matches.map(({ student, slot }) => ({
       driveId,
       strategy,
@@ -162,7 +175,7 @@ export async function insertRoster(tx, driveId, { students, slots, result }, log
   );
   if (rows.length) await tx.assignment.createMany({ data: rows });
 }
-export async function createDrive(tx, ownerId, prepared) {
+export async function createDrive(tx: Tx, ownerId: string, prepared: Prepared) {
   const { name, sample, result } = prepared;
   const { id } = await tx.drive.create({ data: { name, sample, ownerId, edges: result.edges } });
   await insertRoster(tx, id, prepared);
@@ -171,7 +184,12 @@ export async function createDrive(tx, ownerId, prepared) {
 
 const stale = () =>
   httpError(409, 'Someone updated this drive. Reload the latest version before editing.');
-export async function updateDrive(db, id, userId, data) {
+export async function updateDrive(
+  db: PrismaClient,
+  id: string,
+  userId: string,
+  data: DriveInput & { version: number },
+) {
   check(Number.isSafeInteger(data?.version) && data.version > 0, 'Drive version required.');
   const access = await db.drive.findFirst({
     where: { id, ...writable(userId) },
@@ -214,7 +232,7 @@ export async function updateDrive(db, id, userId, data) {
       const retained = new Set(
         prepared.students.filter((s) => logins.get(s.id)?.name === s.name).map((s) => s.id),
       );
-      const removed = linked.filter((s) => !retained.has(s.id)).map((s) => s.loginId);
+      const removed = linked.filter((s) => !retained.has(s.id)).map((s) => s.loginId!);
       if (removed.length)
         await tx.user.deleteMany({ where: { id: { in: removed }, studentOnly: true } });
       // Cascades remove the old assignments and slots. Preserve drive and membership IDs.
@@ -227,7 +245,7 @@ export async function updateDrive(db, id, userId, data) {
   );
 }
 
-export async function deleteDrive(db, id, ownerId, version) {
+export async function deleteDrive(db: PrismaClient, id: string, ownerId: string, version: number) {
   check(Number.isSafeInteger(version) && version > 0, 'Drive version required.');
   const denied = () => httpError(403, 'Only the drive owner can delete this drive.');
   const conflict = () =>
@@ -259,7 +277,7 @@ export async function deleteDrive(db, id, ownerId, version) {
       // Only revoke standalone logins that lost their sole link to a student.
       await tx.user.deleteMany({
         where: {
-          id: { in: drive.students.map((student) => student.loginId) },
+          id: { in: drive.students.map((student) => student.loginId!) },
           studentOnly: true,
           studentRecord: null,
           enrollment: null,
@@ -270,7 +288,12 @@ export async function deleteDrive(db, id, ownerId, version) {
   });
 }
 
-export async function shareDrive(db, id, userId, { username, role, version }) {
+export async function shareDrive(
+  db: PrismaClient,
+  id: string,
+  userId: string,
+  { username, role, version }: { username: string; role: MemberRole | 'REMOVE'; version: number },
+) {
   check(['COORDINATOR', 'VIEWER', 'REMOVE'].includes(role), 'Invalid access level.');
   check(Number.isSafeInteger(version) && version > 0, 'Drive version required.');
   return db.$transaction(async (tx) => {

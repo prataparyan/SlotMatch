@@ -1,7 +1,8 @@
+import type { PrismaClient } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
-import { campuses } from '../src/collegeDirectory.js';
-import { readSheet } from '../src/sheets.js';
-import { insertCollege } from './colleges.mjs';
+import { campuses } from '../src/collegeDirectory.ts';
+import { readSheet } from '../src/sheets.ts';
+import { insertCollege } from './colleges.ts';
 
 const companies = new Map([
   ['JIIT-NOIDA', 'Noida Labs'],
@@ -9,13 +10,13 @@ const companies = new Map([
   ['JUIT-GUNA', 'Guna Tech'],
 ]);
 
-async function sample(file, headers) {
+async function sample(file: string, headers: string[]) {
   const bytes = await readFile(new URL('../examples/colleges/' + file, import.meta.url));
   return readSheet(new File([bytes], file), headers, true);
 }
 
 // Explicit demo setup only. Never assign campuses to an arbitrary signup or overwrite a roster.
-export async function setupColleges(db, username) {
+export async function setupColleges(db: PrismaClient, username: string) {
   const owner = await db.user.findUnique({
     where: { username, studentOnly: false },
     select: { id: true },
@@ -25,7 +26,7 @@ export async function setupColleges(db, username) {
     campuses.map(async ({ code, name }) => ({
       code,
       name,
-      company: companies.get(code),
+      company: companies.get(code)!,
       rows: await sample(code + '-Students.xlsx', [
         'college_code',
         'enrollment_id',

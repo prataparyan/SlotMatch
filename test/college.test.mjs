@@ -5,11 +5,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { database } from '../backend/database.mjs';
-import { api } from '../backend/api.mjs';
-import { setupColleges } from '../backend/collegeSetup.mjs';
-import { campuses } from '../src/collegeDirectory.js';
-import { exampleAllocations, exampleRoster } from '../src/campusExample.js';
+import { database } from '../backend/database.ts';
+import { api } from '../backend/api.ts';
+import { setupColleges } from '../backend/collegeSetup.ts';
+import { campuses } from '../src/collegeDirectory.ts';
+import { exampleAllocations, exampleRoster } from '../src/campusExample.ts';
 
 test('College registration and placements', { timeout: 90000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'slotmatch-campus-'));

@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { database } from '../backend/database.mjs';
-import { setupColleges } from '../backend/collegeSetup.mjs';
-import { campusDatabases, dbNames } from '../backend/campusDatabases.mjs';
-import { splitColleges } from '../backend/splitColleges.mjs';
-import { api } from '../backend/api.mjs';
-import { campusOwner } from '../src/campusOwner.js';
+import { database } from '../backend/database.ts';
+import { setupColleges } from '../backend/collegeSetup.ts';
+import { campusDatabases, dbNames } from '../backend/campusDatabases.ts';
+import { splitColleges } from '../backend/splitColleges.ts';
+import { api } from '../backend/api.ts';
+import { campusOwner } from '../src/campusOwner.ts';
 
 test(
   'Separate college databases retain logins and cannot access one another',

@@ -1,17 +1,19 @@
-import { requireInput as check } from '../runtime.mjs';
-import { httpError } from './drives.mjs';
+import type { PrismaClient, User } from '@prisma/client';
+import type { Placement } from '../shared.ts';
+import { requireInput as check } from '../runtime.ts';
+import { httpError } from './drives.ts';
 
-export function clean(value) {
+export function clean(value: unknown) {
   return typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
 }
-export function enrollmentId(value) {
+export function enrollmentId(value: unknown) {
   return clean(value).toUpperCase();
 }
-export const nameKey = (name) => clean(name).toLowerCase();
+export const nameKey = (name: unknown) => clean(name).toLowerCase();
 export const claimed = () =>
   httpError(409, 'This enrollment already has an account. Sign in instead.');
 
-export async function verifyEnrollment(db, input) {
+export async function verifyEnrollment(db: PrismaClient, input: Record<string, unknown>) {
   const code = enrollmentId(input.college);
   const id = enrollmentId(input.enrollmentId);
   const key = nameKey(input.name);
@@ -26,7 +28,7 @@ export async function verifyEnrollment(db, input) {
   return row;
 }
 
-export async function studentAccount(db, input) {
+export async function studentAccount(db: PrismaClient, input: Record<string, unknown>) {
   const code = enrollmentId(input.college);
   const byId = input.by === 'id';
   const value = byId ? enrollmentId(input.identifier) : nameKey(input.identifier);
@@ -45,7 +47,7 @@ export async function studentAccount(db, input) {
 }
 
 // The authenticated login is the only source of the college and enrollment ID.
-export async function placementSession(db, user) {
+export async function placementSession(db: PrismaClient, user: Pick<User, 'id' | 'username'>) {
   const row = await db.enrollment.findUnique({
     where: { loginId: user.id },
     select: {
@@ -81,14 +83,14 @@ export async function placementSession(db, user) {
       },
     },
   });
-  const placements = drives.map((d) => {
+  const placements = drives.map<Placement>((d) => {
     const status = d.applications[0]?.status ?? (row.eligible ? 'NOT_APPLIED' : 'INELIGIBLE');
     const candidate = status === 'SHORTLISTED' ? d.students[0] : null;
     const slot = candidate?.assignments[0]?.slot ?? null;
     return {
       id: d.id,
       drive: d.name,
-      company: d.company.name,
+      company: d.company!.name,
       date: d.interviewDate,
       topic: candidate?.topic ?? null,
       status: status === 'SHORTLISTED' ? (slot ? 'SCHEDULED' : 'WAITLISTED') : status,
@@ -97,7 +99,7 @@ export async function placementSession(db, user) {
   });
   return {
     username: user.username,
-    role: 'STUDENT',
+    role: 'STUDENT' as const,
     student: {
       id: row.id,
       name: row.name,

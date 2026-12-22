@@ -6,7 +6,7 @@ Manage college placements and schedule interviews before students register. Impo
 
 ![SlotMatch sample timetable](docs/preview.png)
 
-React displays the timetable. Express validates the roster and passes a graph of numeric IDs to a C++17 solver. Prisma stores the roster, team access and both matching plans in PostgreSQL.
+SlotMatch uses TypeScript for the React interface and the Node.js / Express API. The client and server share [types for drives, sessions and placements](shared.ts). Express validates the roster and passes a graph of numeric IDs to a C++17 solver. Prisma stores the roster, team access and both matching plans in PostgreSQL.
 
 ## Run locally
 
@@ -26,10 +26,13 @@ By default, the app starts a local PostgreSQL server on loopback, applies [migra
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Compile C++ and serve with Vite for frontend editing |
-| `npm test` | Run the solver tests and API tests against a temporary PostgreSQL instance |
+| `npm run typecheck` | Generate the Prisma client and check the frontend, backend and scripts with strict TypeScript |
+| `npm test` | Check types and run the solver, import and API tests with temporary PostgreSQL databases |
 | `npm run benchmark` | Compare algorithms across reproducible student orders |
-| `npm run build` | Generate the Prisma client, compile C++ and build the production UI |
+| `npm run build` | Check types, compile C++ and build the production UI |
 | `npm run serve` | Run an existing build |
+
+Vite builds the React components from `.tsx`. Node runs the server and scripts directly from `.ts` using type stripping. Run `npm run typecheck` to check types without rebuilding the UI. The JavaScript integration tests exercise these same modules, including requests with intentionally invalid input.
 
 Restart after editing C++ or server files. The server binds to loopback by default. If port 4210 is busy, stop the previous process in its terminal or set `PORT` to a free port.
 
@@ -147,7 +150,7 @@ For a standalone timetable, choose **Schedule → Import Excel or CSV**. Select 
 
 Suppose student A can take either of two slots and student B can only take the first. First-fit might consume B's only option. An augmenting path reassigns A to the second slot and frees the first for B.
 
-[The server](schedule.mjs) indexes active slots by topic and start time. It builds a bipartite graph with students on one side and mentor-time slots on the other. The [C++ solver](cpp/solver.cpp) processes the same graph twice. Hopcroft–Karp performs breadth-first layering and uses depth-first searches to find disjoint shortest augmenting paths. Its matching phase takes O(E√V) time on the active graph, with O(V + E) memory. Initializing the vertices also takes O(V) time.
+[The server](schedule.ts) indexes active slots by topic and start time. It builds a bipartite graph with students on one side and mentor-time slots on the other. The [C++ solver](cpp/solver.cpp) processes the same graph twice. Hopcroft–Karp performs breadth-first layering and uses depth-first searches to find disjoint shortest augmenting paths. Its matching phase takes O(E√V) time on the active graph, with O(V + E) memory. Initializing the vertices also takes O(V) time.
 
 A bigger matching increases coverage. It does not assign a priority to one student over another, minimize schedule changes or optimize ranked preferences. Equal-size solutions can differ with input order. A real rollout should establish tie-breaking and confirmation rules before publishing times.
 

@@ -1,3 +1,13 @@
+import {
+  errorMessage,
+  type CollegeDetails,
+  type CollegeSummary,
+  type CompanyDrive,
+  type Drive,
+  type PlacementStatus,
+} from '../shared.ts';
+import type { WorkspaceActions, Action } from './workspaceTypes.ts';
+
 import React, { useEffect, useState } from 'react';
 import {
   GraduationCap,
@@ -14,19 +24,43 @@ import {
   Table2,
   Users,
 } from 'lucide-react';
-import { readSheet } from './sheets.js';
-import { namedCampus } from './collegeDirectory.js';
-import { csv } from './utils.js';
-import { Status, dayLabel } from './CampusStudent.jsx';
-import { clock } from './data.js';
+import { readSheet } from './sheets.ts';
+import { namedCampus } from './collegeDirectory.ts';
+import { csv } from './utils.ts';
+import { Status, dayLabel } from './CampusStudent.tsx';
+import { clock } from './data.ts';
 import {
   exampleRoster,
   exampleApplications,
   exampleSlots,
   exampleAllocations,
-} from './campusExample.js';
+} from './campusExample.ts';
 
-export function FileInput({ name, label, example, info, children }) {
+type ImportMode = 'new' | 'company' | 'roster';
+interface ImportProps {
+  college: CollegeDetails | null;
+  mode: ImportMode;
+  drive?: CompanyDrive;
+  save: (form: FormData, fixed: boolean) => void;
+  busy: boolean;
+  back: () => void;
+  error: string;
+  demo: () => void;
+}
+
+export function FileInput({
+  name,
+  label,
+  example = [],
+  info,
+  children,
+}: {
+  name: string;
+  label: string;
+  example?: object[];
+  info: string;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="sheetInput">
       <div className="sheetLabel">
@@ -44,13 +78,13 @@ export function FileInput({ name, label, example, info, children }) {
   );
 }
 
-function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
+function ImportForm({ college, mode, drive, save, busy, back, error, demo }: ImportProps) {
   const create = mode === 'new',
     company = mode === 'company';
   const [fixed, setFixed] = useState(drive?.fixed || false);
   const campus = !create && namedCampus(college?.code);
-  function sample(kind) {
-    if (!campus) return;
+  function sample(kind: 'fixed' | 'students' | 'slots') {
+    if (!campus || !college) return;
     if (kind === 'fixed')
       return (
         <button
@@ -90,7 +124,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
       )}
       <div className="row campusEyebrow">
         <GraduationCap />
-        {create ? 'College setup' : college.name}
+        {create ? 'College setup' : college?.name}
       </div>
       <h1>
         {create
@@ -135,11 +169,11 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
           <div className="pairFields">
             <label>
               College name
-              <input name="name" required maxLength="80" placeholder="e.g. Central College" />
+              <input name="name" required maxLength={80} placeholder="e.g. Central College" />
             </label>
             <label>
               College code
-              <input name="code" required minLength="2" maxLength="24" placeholder="e.g. CC2027" />
+              <input name="code" required minLength={2} maxLength={24} placeholder="e.g. CC2027" />
             </label>
           </div>
         )}
@@ -159,7 +193,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
                   required
                   readOnly={!!drive}
                   defaultValue={drive?.company}
-                  maxLength="60"
+                  maxLength={60}
                   placeholder="e.g. Company A"
                 />
               </label>
@@ -173,7 +207,7 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
               <input
                 name="name"
                 defaultValue={drive?.name}
-                maxLength="60"
+                maxLength={60}
                 placeholder="Defaults to the company name"
               />
             </label>
@@ -266,22 +300,28 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }) {
   );
 }
 
-export function College({ workspace, initial }) {
-  const [list, setList] = useState([]),
-    [college, setCollege] = useState(null);
+export function College({
+  workspace,
+  initial,
+}: {
+  workspace: WorkspaceActions;
+  initial: Drive | null;
+}) {
+  const [list, setList] = useState<CollegeSummary[]>([]),
+    [college, setCollege] = useState<CollegeDetails | null>(null);
   const [busy, setBusy] = useState(true),
     [error, setError] = useState('');
-  const [mode, setMode] = useState('loading'),
+  const [mode, setMode] = useState<ImportMode | 'dashboard' | 'loading'>('loading'),
     [driveId, select] = useState('');
   const [search, changeSearch] = useState(''),
     [filter, changeFilter] = useState('ALL');
   const drive = college?.drives.find((d) => d.id === driveId);
-  function choose(id) {
+  function choose(id: string) {
     select(id);
     changeFilter('ALL');
     changeSearch('');
   }
-  function show(data, id) {
+  function show(data: CollegeDetails, id?: string) {
     setList((old) =>
       old.some((c) => c.id === data.id)
         ? old
@@ -291,20 +331,20 @@ export function College({ workspace, initial }) {
     choose(id ?? data.drives[0]?.id ?? '');
     setMode('dashboard');
   }
-  async function run(fn) {
+  async function run(fn: Action) {
     setBusy(true);
     setError('');
     try {
       await fn();
     } catch (err) {
-      setError(err.message);
+      setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
   }
   function load() {
     return run(async () => {
-      const options = await workspace.campus('campuses');
+      const options = await workspace.campus<CollegeSummary[]>('campuses');
       setList(options);
       const id =
         options.find((c) => c.id === (college?.id || initial?.company?.collegeId))?.id ||
@@ -316,11 +356,11 @@ export function College({ workspace, initial }) {
   useEffect(() => {
     load();
   }, []);
-  function save(form, fixed) {
+  function save(form: FormData, fixed: boolean) {
     run(async () => {
-      const get = (k) => String(form.get(k) || '').trim();
+      const get = (k: string) => String(form.get(k) || '').trim();
       const scoped = mode !== 'new' && !!namedCampus(college?.code);
-      const read = (key, headers) =>
+      const read = (key: string, headers: string[]) =>
         readSheet(form.get(key), scoped ? ['college_code', ...headers] : headers, scoped);
       if (mode === 'new' || mode === 'roster') {
         const rows = await read('roster', ['enrollment_id', 'name', 'eligible']);
@@ -332,7 +372,7 @@ export function College({ workspace, initial }) {
               rows,
             }),
           );
-        else
+        else if (college)
           show(
             await workspace.campus('campuses/' + college.id + '/roster', 'PUT', {
               version: college.version,
@@ -340,22 +380,26 @@ export function College({ workspace, initial }) {
             }),
             driveId,
           );
-      } else {
+      } else if (college) {
         const applications = await read('applications', ['enrollment_id']);
         const slots = fixed
           ? []
           : await read('slots', ['slot_id', 'mentor_id', 'topic', 'start_time']);
-        const data = await workspace.campus('campuses/' + college.id + '/placements', 'POST', {
-          company: get('company'),
-          name: get('name'),
-          date: get('date'),
-          collegeVersion: college.version,
-          driveId: drive?.id,
-          version: drive?.version,
-          applications,
-          slots,
-          fixed,
-        });
+        const data = await workspace.campus<{ college: CollegeDetails; driveId: string }>(
+          'campuses/' + college.id + '/placements',
+          'POST',
+          {
+            company: get('company'),
+            name: get('name'),
+            date: get('date'),
+            collegeVersion: college.version,
+            driveId: drive?.id,
+            version: drive?.version,
+            applications,
+            slots,
+            fixed,
+          },
+        );
         show(data.college, data.driveId);
       }
     });
@@ -379,15 +423,18 @@ export function College({ workspace, initial }) {
         }}
         demo={() =>
           run(async () => {
-            const sample = await workspace.campus('campuses', 'POST', { demo: true });
+            const sample = await workspace.campus<CollegeDetails>('campuses', 'POST', {
+              demo: true,
+            });
             show(sample, sample.drives.find((d) => d.company === 'Company A')?.id);
           })
         }
       />
     );
+  if (!college) return <div className="empty">Choose a college to view placements.</div>;
   const { students, drives } = college;
   const applied = new Map(drive?.applications.map((r) => [r.enrollmentId, r]));
-  const counts = [
+  const counts: [string, number, string][] = [
     ['All students', students.length, 'ALL'],
     ['Eligible', students.filter((s) => s.eligible).length, 'ELIGIBLE'],
     ['Applied', applied.size, 'APPLICANTS'],
@@ -401,7 +448,7 @@ export function College({ workspace, initial }) {
   const matches = students
     .map((s) => {
       const app = applied.get(s.id);
-      const status =
+      const status: PlacementStatus =
         app?.status === 'SHORTLISTED'
           ? app.slot
             ? 'SCHEDULED'
@@ -517,7 +564,7 @@ export function College({ workspace, initial }) {
       )}
       <div className="funnel">
         {counts
-          .filter((item, i) => drive || i < 2)
+          .filter((_item, i) => drive || i < 2)
           .map(([name, value, key]) => (
             <button
               key={key}

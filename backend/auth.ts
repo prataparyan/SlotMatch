@@ -1,50 +1,58 @@
+import type { CookieOptions, Request, RequestHandler, Router } from 'express';
+import type { PrismaClient } from '@prisma/client';
 import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
-import { requireInput as check } from '../runtime.mjs';
-import { httpError, createDrive, prepareDrive } from './drives.mjs';
-import { verifyEnrollment, studentAccount, claimed } from './enrollment.mjs';
-import { demo } from '../src/data.js';
+import { requireInput as check } from '../runtime.ts';
+import { httpError, createDrive, prepareDrive } from './drives.ts';
+import { verifyEnrollment, studentAccount, claimed } from './enrollment.ts';
+import { demo } from '../src/data.ts';
 
-const derive = promisify(scrypt);
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 const cookie = 'slotmatch_session';
-const digest = (token) => createHash('sha256').update(token).digest('hex');
+const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 let hashing = 0;
-async function hash(password, salt) {
+async function hash(password: string, salt: string) {
   if (hashing >= 2) throw httpError(429, 'Please try again shortly.');
   hashing++;
   try {
-    return await derive(password, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 });
+    return await new Promise<Buffer>((resolve, reject) =>
+      scrypt(
+        password,
+        salt,
+        64,
+        { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 },
+        (err, key) => (err ? reject(err) : resolve(key)),
+      ),
+    );
   } finally {
     hashing--;
   }
 }
-export async function hashPassword(password) {
+export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex');
   return salt + ':' + (await hash(password, salt)).toString('hex');
 }
-function checkPasswordLength(password) {
+function checkPasswordLength(password: unknown): asserts password is string {
   check(
     typeof password === 'string' && password.length >= 10 && password.length <= 128,
     'Use a password with 10–128 characters.',
   );
 }
-async function matchesPassword(password, encoded) {
+async function matchesPassword(password: string, encoded?: string) {
   const [salt, stored] = encoded?.split(':') || [randomBytes(16).toString('hex')];
   const key = await hash(password, salt);
   return !!stored && timingSafeEqual(key, Buffer.from(stored, 'hex'));
 }
-function newToken(req) {
+function newToken(req: Request) {
   return (req.campusCode ? req.campusCode + '.' : '') + randomBytes(32).toString('hex');
 }
-export function handle(value) {
+export function handle(value: unknown) {
   check(
     typeof value === 'string' && /^[a-zA-Z0-9_]{3,32}$/.test(value.trim()),
     'Use 3–32 letters, numbers or underscores for your username.',
   );
   return value.trim().toLowerCase();
 }
-function cookieOptions(req) {
+function cookieOptions(req: Request): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'strict',
@@ -52,14 +60,14 @@ function cookieOptions(req) {
     path: '/api',
   };
 }
-export function tokenFor(req) {
+export function tokenFor(req: Request) {
   return (req.headers.cookie || '').match(
     /(?:^|;\s*)slotmatch_session=((?:[A-Z-]+\.)?[0-9a-f]{64})(?:;|$)/,
   )?.[1];
 }
-export function installAuth(app, db) {
-  const attempts = new Map();
-  function throttle(req) {
+export function installAuth(app: Router, db: PrismaClient) {
+  const attempts = new Map<string | undefined, { count: number; until: number }>();
+  function throttle(req: Request) {
     const now = Date.now();
     for (const [key, bucket] of attempts) if (bucket.until <= now) attempts.delete(key);
     const bucket = attempts.get(req.ip) || { count: 0, until: now + 60000 };
@@ -68,7 +76,7 @@ export function installAuth(app, db) {
     bucket.count++;
     attempts.set(req.ip, bucket);
   }
-  function account(create, campus = false) {
+  function account(create: boolean, campus = false): RequestHandler {
     return async (req, res) => {
       throttle(req);
       const input = req.body || {};
@@ -98,8 +106,9 @@ export function installAuth(app, db) {
         await db.$transaction(async (tx) => {
           // A concurrent password change must also revoke a login finishing its hash check.
           if (existing) {
-            const [current] =
-              await tx.$queryRaw`SELECT "passwordHash" FROM "User" WHERE id = ${existing.id}::uuid FOR SHARE`;
+            const [current] = await tx.$queryRaw<
+              { passwordHash: string }[]
+            >`SELECT "passwordHash" FROM "User" WHERE id = ${existing.id}::uuid FOR SHARE`;
             if (current?.passwordHash !== existing.passwordHash)
               throw httpError(401, 'Your login changed. Sign in again.');
           }
@@ -109,7 +118,7 @@ export function installAuth(app, db) {
               data: {
                 username,
                 studentOnly: campus,
-                passwordHash,
+                passwordHash: passwordHash!,
               },
             }));
           if (enrollment) {
@@ -135,7 +144,7 @@ export function installAuth(app, db) {
           });
         });
       } catch (e) {
-        if (e.code === 'P2002' && create)
+        if (e instanceof Error && 'code' in e && e.code === 'P2002' && create)
           throw httpError(409, 'That username is taken. Choose another.');
         throw e;
       }
@@ -143,7 +152,7 @@ export function installAuth(app, db) {
       res.status(create ? 201 : 200).json({ username: existing?.username || username });
     };
   }
-  app.get('/api/colleges', async (req, res) =>
+  app.get('/api/colleges', async (_req, res) =>
     res.json(
       await db.college.findMany({
         select: { code: true, name: true },
@@ -202,7 +211,7 @@ export function installAuth(app, db) {
       select: { passwordHash: true },
     });
     check(
-      await matchesPassword(currentPassword, user?.passwordHash),
+      user && (await matchesPassword(currentPassword, user.passwordHash)),
       'Your current password is incorrect.',
     );
     const passwordHash = await hashPassword(newPassword);
@@ -215,7 +224,7 @@ export function installAuth(app, db) {
       });
       if (!changed.count) throw expired();
       const rotated = await tx.session.updateMany({
-        where: { userId, digest: digest(tokenFor(req)), expiresAt: { gt: new Date() } },
+        where: { userId, digest: digest(tokenFor(req)!), expiresAt: { gt: new Date() } },
         data: { digest: digest(token), expiresAt: new Date(Date.now() + lifetime) },
       });
       if (!rotated.count) throw expired();

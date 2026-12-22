@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { database } from '../backend/database.mjs';
-import { isSplit } from '../backend/campusDatabases.mjs';
-import { setupColleges } from '../backend/collegeSetup.mjs';
+import { database } from '../backend/database.ts';
+import { isSplit } from '../backend/campusDatabases.ts';
+import { setupColleges } from '../backend/collegeSetup.ts';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 if (!process.env.DATABASE_URL && isSplit())

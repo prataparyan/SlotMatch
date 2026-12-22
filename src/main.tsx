@@ -1,3 +1,13 @@
+import {
+  errorMessage,
+  type Drive,
+  type DriveInput,
+  type Strategy,
+  type Student,
+  type Slot,
+} from '../shared.ts';
+import type { WorkspaceActions, Submit } from './workspaceTypes.ts';
+import type { LucideIcon } from 'lucide-react';
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -29,18 +39,20 @@ import {
 } from 'lucide-react';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/space-grotesk';
-import { useDialog, csv } from './utils.js';
-import { StudentLoginPanel } from './Student.jsx';
-import { Workspace, DrivePanel, SharePanel } from './Workspace.jsx';
-import { times, clock, initials, topics, loadDriveSheets } from './data.js';
+import { useDialog, csv } from './utils.ts';
+import { StudentLoginPanel } from './Student.tsx';
+import { Workspace, DrivePanel, SharePanel } from './Workspace.tsx';
+import { times, clock, initials, topics, loadDriveSheets } from './data.ts';
 import './style.css';
 
 import './workspace.css';
 import './campus.css';
-import { College, FileInput } from './College.jsx';
-const group = (a) => [...new Set(a)];
+import { College, FileInput } from './College.tsx';
+const group = (a: string[]) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
-const pages = [
+type Page = 'Schedule' | 'Students' | 'Mentors' | 'College' | 'My drives';
+type NavItem = [Page, LucideIcon];
+const pages: NavItem[] = [
   ['Schedule', CalendarDays],
   ['Students', Users],
   ['Mentors', UserRoundCheck],
@@ -58,7 +70,21 @@ const titles = {
   name: 'Rename drive',
   export: 'Export CSV',
 };
-function Dialog({ close, title, children }) {
+type DialogState =
+  | [kind: 'student', item?: Student]
+  | [kind: 'login', item: Student]
+  | [kind: 'slot', item: Slot]
+  | [kind: 'confirmMentor', item: Slot[]]
+  | [kind: Exclude<keyof typeof titles, 'student' | 'login' | 'slot'>, item?: undefined];
+function Dialog({
+  close,
+  title,
+  children,
+}: {
+  close: () => void;
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <dialog {...useDialog(close)} aria-label={title}>
       <div className="dialog">
@@ -73,31 +99,31 @@ function Dialog({ close, title, children }) {
     </dialog>
   );
 }
-function App({ data, workspace }) {
+function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActions }) {
   const editable = !!data && data.role !== 'VIEWER' && !data.fixed;
-  const [page, go] = useState(data ? 'Schedule' : 'My drives'),
+  const [page, go] = useState<Page>(data ? 'Schedule' : 'My drives'),
     [q, search] = useState(''),
-    [mode, choose] = useState('optimized'),
+    [mode, choose] = useState<Strategy>('optimized'),
     [waiting, wait] = useState(false);
-  const [dialog, show] = useState(null),
+  const [dialog, show] = useState<DialogState | null>(null),
     [problem, fail] = useState(''),
     [busy, working] = useState(false),
-    [prev, undo] = useState(null);
-  const open = (kind, item) => {
+    [prev, undo] = useState<Drive | null>(null);
+  const open = (...state: DialogState) => {
     fail('');
-    show({ kind, item });
+    show(state);
   };
   const close = () => {
     show(null);
     fail('');
   };
-  const changePage = (p) => {
+  const changePage = (p: Page) => {
     go(p);
     search('');
     wait(false);
   };
   const { students = [], slots = [], result } = data || {};
-  const navigation = data
+  const navigation: NavItem[] = data
     ? pages
     : [
         ['My drives', FolderOpen],
@@ -115,7 +141,8 @@ function App({ data, workspace }) {
   const gain = (result?.optimized.matches.length || 0) - (result?.greedy.matches.length || 0);
   const columns = new Map(slots.map((s) => [s.mentor + '|' + s.time, s]));
   const pct = students.length ? Math.round((count * 100) / students.length) : 0;
-  const matches = (...str) => str.join(' ').toLowerCase().includes(q.trim().toLowerCase());
+  const matches = (...str: (string | undefined)[]) =>
+    str.join(' ').toLowerCase().includes(q.trim().toLowerCase());
   const filtered = students.filter(
     (s) =>
       (!waiting || reasons.has(s.id)) &&
@@ -126,9 +153,8 @@ function App({ data, workspace }) {
       (s) => s.mentor === m && matches(m, s.topic, bySlot.get(s.id)?.name, bySlot.get(s.id)?.id),
     ),
   );
-  const item = dialog?.item,
-    kind = dialog?.kind;
-  const save = async (next, reset = false, isUndo = false) => {
+  const [kind, item] = dialog ?? ([undefined, undefined] as const);
+  const save = async (next: DriveInput | Promise<DriveInput>, reset = false, isUndo = false) => {
     if (busy || !editable) return;
     working(true);
     try {
@@ -142,30 +168,30 @@ function App({ data, workspace }) {
         changePage('Schedule');
       }
     } catch (e) {
-      fail(e.message);
+      fail(errorMessage(e));
     } finally {
       working(false);
     }
   };
-  const update = (patch) => save({ ...data, sample: false, ...patch });
-  const toggle = (target) => {
+  const update = (patch: Partial<DriveInput>) => data && save({ ...data, sample: false, ...patch });
+  const toggle = (target: Slot[]) => {
     const picked = new Set(target);
     const active = !target.some((t) => t.active);
     return update({ slots: slots.map((s) => (picked.has(s) ? { ...s, active } : s)) });
   };
-  async function submit(e) {
+  async function submit(e: Submit) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !data) return;
     fail('');
-    const f = new FormData(e.target);
-    const get = (k) => String(f.get(k) || '').trim();
+    const f = new FormData(e.currentTarget);
+    const get = (k: string) => String(f.get(k) || '').trim();
     try {
       if (kind === 'name') {
         if (!get('name')) throw Error('Enter a name.');
         return update({ name: get('name') });
       }
       if (kind === 'import') return save(loadDriveSheets(f, data.name), true);
-      const hours = f.getAll('time'),
+      const hours = f.getAll('time').map(String),
         topic = get('topic');
       if (!hours.length) throw Error('Choose at least one available time.');
       if (kind === 'student') {
@@ -181,7 +207,7 @@ function App({ data, workspace }) {
         ],
       });
     } catch (e) {
-      fail(e.message);
+      fail(errorMessage(e));
     }
   }
   const scheduleRows = students.map((s) => {
@@ -195,8 +221,8 @@ function App({ data, workspace }) {
       status: a ? 'Scheduled' : reasons.get(s.id),
     };
   });
-  const exportCSV = (file, rows) => {
-    const code = data.company?.college.code;
+  const exportCSV = (file: string, rows: object[]) => {
+    const code = data?.company?.college.code;
     if (code)
       csv(
         code + '-' + file + '.csv',
@@ -259,7 +285,7 @@ function App({ data, workspace }) {
                 </td>
                 <td>
                   <div className="row">
-                    {!data.company && data.role === 'OWNER' && (
+                    {!data?.company && data?.role === 'OWNER' && (
                       <button
                         className={s.login ? 'icon hasLogin' : 'icon'}
                         aria-label={'Student login for ' + s.name}
@@ -284,7 +310,7 @@ function App({ data, workspace }) {
           })}
           {!filtered.length && (
             <tr>
-              <td colSpan="5" className="empty">
+              <td colSpan={5} className="empty">
                 {waiting ? 'No students waiting here.' : 'No students found.'}
               </td>
             </tr>
@@ -431,7 +457,7 @@ function App({ data, workspace }) {
                         {count} <i>/ {students.length}</i>
                       </b>
                     </div>
-                    <div className="ring" style={{ '--percent': pct + '%' }}>
+                    <div className="ring" style={{ '--percent': pct + '%' } as React.CSSProperties}>
                       <strong>{pct}%</strong>
                     </div>
                   </div>
@@ -548,7 +574,7 @@ function App({ data, workspace }) {
                                 <td>{clock(t)}</td>
                                 {visible.map((m) => {
                                   const s = columns.get(m + '|' + t),
-                                    student = bySlot.get(s?.id);
+                                    student = s && bySlot.get(s.id);
                                   return (
                                     <td key={m}>
                                       {s ? (
@@ -630,8 +656,8 @@ function App({ data, workspace }) {
                   )}
                 </section>
                 <footer hidden={data.fixed}>
-                  {mode === 'optimized' ? 'Hopcroft–Karp' : 'First-fit greedy'} · {result.edges}{' '}
-                  eligible pairs{' '}
+                  {mode === 'optimized' ? 'Hopcroft–Karp' : 'First-fit greedy'} ·{' '}
+                  {data.result.edges} eligible pairs{' '}
                   <button onClick={() => open('compare')}>
                     Compare algorithms <ArrowRight />
                   </button>
@@ -641,7 +667,7 @@ function App({ data, workspace }) {
           </>
         )}
       </main>
-      {dialog && (
+      {kind && data && (
         <Dialog title={kind === 'confirmMentor' ? item[0].mentor : titles[kind]} close={close}>
           {kind === 'login' && data.role === 'OWNER' && (
             <StudentLoginPanel student={item} workspace={workspace} close={close} />
@@ -652,7 +678,7 @@ function App({ data, workspace }) {
                 Same availability, two strategies. Greedy takes the first available slot.
                 Hopcroft–Karp can rearrange earlier choices to schedule the most students.
               </p>
-              {['greedy', 'optimized'].map((k) => (
+              {(['greedy', 'optimized'] as const).map((k) => (
                 <button
                   key={k}
                   onClick={() => {
@@ -684,7 +710,7 @@ function App({ data, workspace }) {
               </p>
             </>
           )}
-          {['student', 'mentor', 'name', 'import'].includes(kind) && (
+          {(kind === 'student' || kind === 'mentor' || kind === 'name' || kind === 'import') && (
             <form onSubmit={submit} onChange={kind === 'import' ? () => fail('') : undefined}>
               {kind === 'import' ? (
                 <>
@@ -751,7 +777,7 @@ function App({ data, workspace }) {
                         <input
                           name="topic"
                           required
-                          maxLength="35"
+                          maxLength={35}
                           list="topics"
                           defaultValue={item?.topic || topics[0]}
                         />
@@ -834,28 +860,30 @@ function App({ data, workspace }) {
           )}
           {kind === 'export' && (
             <>
-              {[
-                ['Schedule', scheduleRows],
+              {(
                 [
-                  'Students',
-                  students.map((s) => ({
-                    student_id: s.id,
-                    name: s.name,
-                    topic: s.topic,
-                    available_times: s.times.join('|'),
-                  })),
-                ],
-                [
-                  'Slots',
-                  slots.map((s) => ({
-                    slot_id: s.id,
-                    mentor_id: s.mentor,
-                    topic: s.topic,
-                    start_time: s.time,
-                    active: s.active,
-                  })),
-                ],
-              ].map(([name, rows]) => (
+                  ['Schedule', scheduleRows],
+                  [
+                    'Students',
+                    students.map((s) => ({
+                      student_id: s.id,
+                      name: s.name,
+                      topic: s.topic,
+                      available_times: s.times.join('|'),
+                    })),
+                  ],
+                  [
+                    'Slots',
+                    slots.map((s) => ({
+                      slot_id: s.id,
+                      mentor_id: s.mentor,
+                      topic: s.topic,
+                      start_time: s.time,
+                      active: s.active,
+                    })),
+                  ],
+                ] satisfies [string, object[]][]
+              ).map(([name, rows]) => (
                 <button
                   key={name}
                   className="full"
@@ -881,6 +909,6 @@ function App({ data, workspace }) {
     </>
   );
 }
-createRoot(document.getElementById('root')).render(
+createRoot(document.getElementById('root')!).render(
   <Workspace>{(data, workspace) => <App data={data} workspace={workspace} />}</Workspace>,
 );

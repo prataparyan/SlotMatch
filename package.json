@@ -7,17 +7,18 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "compile": "node scripts/compile.mjs",
-    "build": "npm run generate && npm run compile && vite build",
-    "start": "npm run build && node server.mjs",
-    "serve": "node server.mjs",
-    "setup:colleges": "node scripts/setup-colleges.mjs",
-    "split:colleges": "node scripts/split-colleges.mjs",
-    "test": "npm run generate && npm run compile && node --test test/*.test.mjs",
-    "dev": "npm run generate && npm run compile && node server.mjs --dev",
-    "benchmark": "npm run compile && node scripts/benchmark.mjs",
+    "compile": "node --experimental-strip-types scripts/compile.ts",
+    "build": "npm run typecheck && npm run compile && vite build",
+    "start": "npm run build && node --experimental-strip-types server.ts",
+    "serve": "node --experimental-strip-types server.ts",
+    "setup:colleges": "node --experimental-strip-types scripts/setup-colleges.ts",
+    "split:colleges": "node --experimental-strip-types scripts/split-colleges.ts",
+    "test": "npm run typecheck && npm run compile && node --experimental-strip-types --test test/*.test.mjs",
+    "dev": "npm run generate && npm run compile && node --experimental-strip-types server.ts --dev",
+    "benchmark": "npm run compile && node --experimental-strip-types scripts/benchmark.ts",
     "generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "typecheck": "npm run generate && tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.0",
@@ -35,6 +36,13 @@
     "read-excel-file": "9.3.29"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.19.5",
+    "@types/papaparse": "^5.5.3",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "~5.9.3",
     "vite": "8.1.7"
   },
   "overrides": {

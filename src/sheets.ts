@@ -1,6 +1,7 @@
-import { parseCSV } from './utils.js';
+import type { SheetRow } from '../shared.ts';
+import { parseCSV } from './utils.ts';
 
-function cell(value) {
+function cell(value: unknown) {
   if (value instanceof Date) return value.toISOString().slice(11, 16);
   if (typeof value === 'number' && value > 0 && value < 1) {
     const mins = Math.round(value * 1440);
@@ -11,19 +12,25 @@ function cell(value) {
   }
   return String(value ?? '').trim();
 }
-export async function readSheet(file, headers, singleSheet = false) {
-  if (!file?.size || file.size > 1000000) throw Error('Choose a CSV or XLSX file up to 1 MB.');
+export async function readSheet(
+  file: FormDataEntryValue | null,
+  headers: string[],
+  singleSheet = false,
+): Promise<SheetRow[]> {
+  if (!file || typeof file === 'string' || !file.size || file.size > 1000000)
+    throw Error('Choose a CSV or XLSX file up to 1 MB.');
   if (/\.csv$/i.test(file.name)) return parseCSV(file, headers, 2000);
   if (!/\.xlsx$/i.test(file.name)) throw Error('Use a CSV or XLSX file.');
   const { default: workbook, readSheet: readExcel } = await import('read-excel-file/browser');
-  const result = await (singleSheet ? workbook(file) : readExcel(file)).catch(() => {
+  const invalid = (): never => {
     throw Error(
       'Could not read ' + file.name + '. Save it as an Excel workbook (.xlsx) and retry.',
     );
-  });
-  if (singleSheet && result.length !== 1)
+  };
+  const sheets = singleSheet ? await workbook(file).catch(invalid) : null;
+  if (sheets && sheets.length !== 1)
     throw Error('Use a separate workbook with one worksheet for each college.');
-  const [first, ...data] = singleSheet ? result[0].data : result;
+  const [first, ...data] = sheets ? sheets[0].data : await readExcel(file).catch(invalid);
   const keys = (first || []).map((s) => cell(s).toLowerCase());
   const missing = headers.filter((h) => !keys.includes(h));
   if (missing.length) throw Error('Missing columns in ' + file.name + ' — ' + missing.join(', '));

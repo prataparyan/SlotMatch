@@ -1,13 +1,14 @@
-import { readSheet } from './sheets.js';
-import { applicationStatus, eligibility, slotTime } from './placementFields.js';
+import type { DriveInput, Student } from '../shared.ts';
+import { readSheet } from './sheets.ts';
+import { applicationStatus, eligibility, slotTime } from './placementFields.ts';
 
 export const times = Array.from(
   { length: 48 },
   (_, i) => String(i >> 1).padStart(2, '0') + (i % 2 ? ':30' : ':00'),
 );
-export const clock = (t) =>
+export const clock = (t: string) =>
   (Number(t.slice(0, 2)) % 12 || 12) + t.slice(2) + (Number(t.slice(0, 2)) >= 12 ? ' PM' : ' AM');
-export const initials = (name) =>
+export const initials = (name: string) =>
   name
     .split(/\s+/)
     .map((t) => t[0])
@@ -24,7 +25,7 @@ const rows = [
 ];
 const mentors = ['Kabir Sethi', 'Nisha Gupta', 'Dhruv Iyer', 'Ira Sharma'];
 const choices = [[0, 1, 2, 3, 4], [0, 1], [0], [2, 3], [2, 3], [2, 3]];
-export const demo = {
+export const demo: DriveInput = {
   name: 'Campus mock interviews',
   sample: true,
   slots: mentors.flatMap((mentor, i) =>
@@ -45,11 +46,11 @@ export const demo = {
     })),
   ),
 };
-export async function loadDriveSheets(form, name) {
+export async function loadDriveSheets(form: FormData, name: string): Promise<DriveInput> {
   const rows = await readSheet(form.get('students'), ['topic', 'available_times']);
   if (rows.some((row) => row.college_code))
     throw Error('Import this college sheet under College → Update roster or Add company.');
-  const students = [];
+  const students: Student[] = [];
   for (const [i, row] of rows.entries()) {
     const line = 'Students row ' + (i + 2);
     const id = row.student_id || row.enrollment_id;

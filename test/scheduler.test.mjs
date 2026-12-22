@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { solve } from '../runtime.mjs';
-import { schedule } from '../schedule.mjs';
-import { demo } from '../src/data.js';
+import { solve } from '../runtime.ts';
+import { schedule } from '../schedule.ts';
+import { demo } from '../src/data.ts';
 const fixtures = JSON.parse(readFileSync('test/expected.json'));
 for (const { name, maximum, greedy } of fixtures) {
   test(name, async () => {

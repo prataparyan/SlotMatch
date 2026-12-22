@@ -1,12 +1,14 @@
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { User } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { campuses } from '../src/collegeDirectory.js';
-import { campusOwner } from '../src/campusOwner.js';
-import { database } from './database.mjs';
-import { campusDatabases, isSplit } from './campusDatabases.mjs';
-import { hashPassword } from './auth.mjs';
+import { campuses } from '../src/collegeDirectory.ts';
+import { campusOwner } from '../src/campusOwner.ts';
+import { database } from './database.ts';
+import { campusDatabases, isSplit } from './campusDatabases.ts';
+import { hashPassword } from './auth.ts';
 
 const models = [
   'user',
@@ -19,13 +21,28 @@ const models = [
   'mentor',
   'slot',
   'assignment',
-];
+] as const;
+
+async function readTables(db: Prisma.TransactionClient) {
+  return {
+    user: await db.user.findMany(),
+    college: await db.college.findMany(),
+    enrollment: await db.enrollment.findMany(),
+    company: await db.company.findMany(),
+    drive: await db.drive.findMany(),
+    application: await db.application.findMany(),
+    student: await db.student.findMany(),
+    mentor: await db.mentor.findMany(),
+    slot: await db.slot.findMany(),
+    assignment: await db.assignment.findMany(),
+  };
+}
+type Tables = Awaited<ReturnType<typeof readTables>>;
 
 // One-time offline migration of the original single-owner setup.
 // Keep primary keys and matching results. Sessions intentionally expire at cutover.
-async function snapshot(db, username) {
-  const data = {};
-  for (const model of models) data[model] = await db[model].findMany();
+async function snapshot(db: PrismaClient, username: string) {
+  const data = await readTables(db);
   const staff = data.user.filter((u) => !u.studentOnly);
   if (staff.length !== 1 || staff[0].username !== username || (await db.membership.count()))
     throw Error('Expected one organizer and no shared drives. Review access before migrating.');
@@ -41,8 +58,9 @@ async function snapshot(db, username) {
   return { data, owner };
 }
 
-function selectCampus(data, code, owner) {
+function selectCampus(data: Tables, code: string, owner: User): Tables {
   const college = data.college.find((c) => c.code === code);
+  if (!college) throw Error('Missing college ' + code);
   const company = data.company.filter((c) => c.collegeId === college.id);
   const companyIds = new Set(company.map((c) => c.id));
   const drive = data.drive.filter((d) =>
@@ -50,7 +68,8 @@ function selectCampus(data, code, owner) {
   );
   if (!drive.length) throw Error('Expected an existing drive for ' + code);
   const ids = new Set(drive.map((d) => d.id));
-  const byDrive = (rows) => rows.filter((r) => ids.has(r.driveId));
+  const byDrive = <T extends { driveId: string }>(rows: T[]) =>
+    rows.filter((r) => ids.has(r.driveId));
   const student = byDrive(data.student);
   const enrollment = data.enrollment.filter((r) => r.collegeId === college.id);
   const logins = new Set([...student, ...enrollment].map((r) => r.loginId).filter(Boolean));
@@ -68,14 +87,23 @@ function selectCampus(data, code, owner) {
   };
 }
 
-async function copyAndCheck(client, rows) {
-  const sort = (items) => items.map((r) => JSON.stringify(r)).sort();
+async function copyAndCheck(client: PrismaClient, rows: Tables) {
+  const sort = (items: unknown[]) => items.map((r) => JSON.stringify(r)).sort();
   await client.$transaction(
     async (tx) => {
+      if (rows.user.length) await tx.user.createMany({ data: rows.user });
+      if (rows.college.length) await tx.college.createMany({ data: rows.college });
+      if (rows.enrollment.length) await tx.enrollment.createMany({ data: rows.enrollment });
+      if (rows.company.length) await tx.company.createMany({ data: rows.company });
+      if (rows.drive.length) await tx.drive.createMany({ data: rows.drive });
+      if (rows.application.length) await tx.application.createMany({ data: rows.application });
+      if (rows.student.length) await tx.student.createMany({ data: rows.student });
+      if (rows.mentor.length) await tx.mentor.createMany({ data: rows.mentor });
+      if (rows.slot.length) await tx.slot.createMany({ data: rows.slot });
+      if (rows.assignment.length) await tx.assignment.createMany({ data: rows.assignment });
+      const copied = await readTables(tx);
       for (const model of models) {
-        if (rows[model].length) await tx[model].createMany({ data: rows[model] });
-        const copied = await tx[model].findMany();
-        if (!isDeepStrictEqual(sort(copied), sort(rows[model])))
+        if (!isDeepStrictEqual(sort(copied[model]), sort(rows[model])))
           throw Error('Verification failed for ' + model);
       }
     },
@@ -83,7 +111,7 @@ async function copyAndCheck(client, rows) {
   );
 }
 
-export async function splitColleges(folder, username, output) {
+export async function splitColleges(folder: string, username: string, output: string) {
   const live = join(folder, 'campuses');
   if (isSplit(folder)) throw Error('Campus databases already exist. No changes made.');
   if (
@@ -121,7 +149,9 @@ export async function splitColleges(folder, username, output) {
         accounts.push({ code, username, password });
       }
       const rows = selectCampus(data, code, next);
-      await copyAndCheck(target.prisma.get(code), rows);
+      const client = target.prisma.get(code);
+      if (!client) throw Error('No database for ' + code);
+      await copyAndCheck(client, rows);
       for (const model of models) totals[model] += rows[model].length;
     }
     for (const model of models)
