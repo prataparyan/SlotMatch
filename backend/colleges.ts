@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { campuses, namedCampus } from '../src/collegeDirectory.ts';
 import { requireInput as check } from '../runtime.ts';
 import { httpError, prepareDrive, insertRoster } from './drives.ts';
+import { compareSchedules, savedSchedule } from './rescheduling.ts';
 import { clean, enrollmentId, nameKey } from './enrollment.ts';
 import { applicationStatus, eligibility, slotTime } from '../src/placementFields.ts';
 import {
@@ -144,12 +145,14 @@ async function getCollege(tx: Tx, ownerId: string, id: string): Promise<CollegeD
   return { ...info, students, drives };
 }
 
-async function placement(
+type CampusRef = { id: string; code: string };
+type Candidate = { id: string; name: string; eligible: boolean };
+async function planPlacement(
   tx: Tx,
   ownerId: string,
-  { id: collegeId, code }: { id: string; code: string },
+  { id: collegeId, code }: CampusRef,
   input: PlacementInput,
-  records: { id: string; name: string; eligible: boolean }[],
+  records: Candidate[],
 ) {
   checkSheet(input.applications, code);
   if (input.slots !== undefined) checkSheet(input.slots, code);
@@ -219,9 +222,7 @@ async function placement(
         active: !['0', 'false', 'no'].includes(nameKey(r?.active)),
       });
   }
-  const prepared = await prepareDrive({ name, students, slots }, fixed);
-  const data = { name, interviewDate, fixed, edges: prepared.result.edges };
-  let id: string;
+  let previous = null;
   if (input.driveId !== undefined) {
     check(
       typeof input.driveId === 'string' &&
@@ -229,6 +230,36 @@ async function placement(
         Number.isSafeInteger(input.version),
       'Choose an existing drive.',
     );
+    previous = await savedSchedule(tx, {
+      id: input.driveId,
+      ownerId,
+      version: input.version,
+      company: { collegeId, nameKey: nameKeyValue },
+    });
+    if (!previous) throw stale();
+  }
+  const prepared = await prepareDrive({ name, students, slots }, fixed, previous?.roster);
+  const data = { name, interviewDate, fixed, edges: prepared.result.edges };
+  return { company, nameKeyValue, apps, previous, prepared, data };
+}
+
+async function placement(
+  tx: Tx,
+  ownerId: string,
+  college: CampusRef,
+  input: PlacementInput,
+  records: Candidate[],
+) {
+  const collegeId = college.id;
+  const { company, nameKeyValue, apps, prepared, data } = await planPlacement(
+    tx,
+    ownerId,
+    college,
+    input,
+    records,
+  );
+  let id: string;
+  if (input.driveId !== undefined) {
     id = input.driveId;
     const changed = await tx.drive.updateMany({
       where: { id, ownerId, version: input.version, company: { collegeId, nameKey: nameKeyValue } },
@@ -402,6 +433,32 @@ export function installColleges(app: Router, db: PrismaClient) {
         return getCollege(tx, owner, id);
       }, options),
     );
+  });
+  app.post('/api/campuses/:id/placements/preview', async (req, res) => {
+    const { id } = req.params,
+      ownerId = req.user.id,
+      input = req.body || {};
+    check(input.driveId !== undefined, 'Choose an existing drive.');
+    const college = await db.college.findFirst({
+      where: { id, ownerId },
+      select: {
+        id: true,
+        code: true,
+        version: true,
+        enrollments: { select: { id: true, name: true, eligible: true } },
+      },
+    });
+    if (!college) throw unavailable();
+    if (college.version !== input.collegeVersion) throw stale();
+    const { previous, prepared, data } = await planPlacement(
+      db,
+      ownerId,
+      college,
+      input,
+      college.enrollments,
+    );
+    if (!previous) throw stale();
+    res.json(compareSchedules(previous, prepared, data.interviewDate));
   });
   app.post('/api/campuses/:id/placements', async (req, res) => {
     const { id } = req.params,

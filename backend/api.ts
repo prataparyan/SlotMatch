@@ -17,6 +17,7 @@ import {
   getDrive,
   shareDrive,
   updateDrive,
+  previewDrive,
 } from './drives.ts';
 
 export function api(db: PrismaClient | Map<string, PrismaClient>) {
@@ -137,6 +138,9 @@ function campusRoutes(db: PrismaClient, isolated: boolean) {
   installColleges(app, db);
   app.get('/api/drives/:id', async (req, res) =>
     res.json(await getDrive(db, req.params.id, req.user.id)),
+  );
+  app.post('/api/drives/:id/preview', async (req, res) =>
+    res.json(await previewDrive(db, req.params.id, req.user.id, req.body)),
   );
   app.put('/api/drives/:id', async (req, res) =>
     res.json(await updateDrive(db, req.params.id, req.user.id, req.body)),

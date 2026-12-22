@@ -1,10 +1,20 @@
-import type { Timetable, Schedule, MatchingPlan } from './shared.ts';
+import type { Timetable, Schedule, MatchingPlan, Interview } from './shared.ts';
 import { solve, requireInput as check } from './runtime.ts';
 const text = (x: unknown, n = 60) =>
   typeof x === 'string' && x.trim().length > 0 && x.length <= n && !/[\r\n\0]/.test(x);
 const validTime = (x: unknown) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
 const topic = (x: string) => x.trim().toLowerCase();
-export async function schedule({ students, slots }: Timetable, fixed = false): Promise<Schedule> {
+export type PriorRoster = ReadonlyMap<string, { name: string; slot: Interview | null }>;
+export function sameInterview(a: Interview, b: Interview) {
+  return (
+    a.time === b.time && topic(a.mentor) === topic(b.mentor) && topic(a.topic) === topic(b.topic)
+  );
+}
+export async function schedule(
+  { students, slots }: Timetable,
+  fixed = false,
+  prior?: PriorRoster,
+): Promise<Schedule> {
   check(Array.isArray(students) && students.length <= 2000, 'Use up to 2,000 students.');
   check(Array.isArray(slots) && slots.length <= 2000, 'Use up to 2,000 slots.');
   const ids = new Set<string>(),
@@ -34,6 +44,7 @@ export async function schedule({ students, slots }: Timetable, fixed = false): P
   ids.clear();
   const edges: string[] = [],
     eligible: number[] = [];
+  const reschedule = !fixed && prior && [...prior.values()].some((p) => p.slot);
   students.forEach((s, i) => {
     check(
       s &&
@@ -58,11 +69,28 @@ export async function schedule({ students, slots }: Timetable, fixed = false): P
       'Too many eligible pairs. Split your drive into smaller groups.',
     );
     eligible.push(options.length);
-    for (const v of options) edges.push(i + 1 + ' ' + (v + 1));
+    const record = prior?.get(s.id);
+    const old = record?.name === s.name ? record.slot : null;
+    for (const v of options) {
+      const pair = i + 1 + ' ' + (v + 1);
+      if (!reschedule) edges.push(pair);
+      else {
+        // With flow size fixed, one preserved appointment outweighs every
+        // time-only tie-break combined. Slot IDs may change on re-import.
+        const slot = slots[v];
+        const cost =
+          old && sameInterview(old, slot)
+            ? 0
+            : students.length + 1 + Number(old?.time !== slot.time);
+        edges.push(pair + ' ' + cost);
+      }
+    }
   });
   const input =
     [students.length, slots.length, edges.length].join(' ') + '\n' + edges.join('\n') + '\n';
-  const output = (await solve(input, ['--compare'])).split(/\s+/).map(Number);
+  const output = (await solve(input, [reschedule ? '--reschedule' : '--compare']))
+    .split(/\s+/)
+    .map(Number);
   let index = 0;
   function read(): MatchingPlan {
     const n = output[index++];

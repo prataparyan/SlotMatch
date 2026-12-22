@@ -5,6 +5,7 @@ import {
   type CompanyDrive,
   type Drive,
   type PlacementStatus,
+  type SchedulePreview,
 } from '../shared.ts';
 import type { WorkspaceActions, Action } from './workspaceTypes.ts';
 
@@ -29,6 +30,7 @@ import { namedCampus } from './collegeDirectory.ts';
 import { csv } from './utils.ts';
 import { Status, dayLabel } from './CampusStudent.tsx';
 import { clock } from './data.ts';
+import { RescheduleDialog, type Review } from './RescheduleDialog.tsx';
 import {
   exampleRoster,
   exampleApplications,
@@ -286,10 +288,12 @@ function ImportForm({ college, mode, drive, save, busy, back, error, demo }: Imp
         <button disabled={busy} className="primary">
           <Upload />
           {busy
-            ? 'Saving…'
+            ? drive && company
+              ? 'Checking…'
+              : 'Saving…'
             : company
               ? drive
-                ? 'Replace company drive'
+                ? 'Preview replacement'
                 : 'Create company drive'
               : create
                 ? 'Create college'
@@ -310,6 +314,7 @@ export function College({
   const [list, setList] = useState<CollegeSummary[]>([]),
     [college, setCollege] = useState<CollegeDetails | null>(null);
   const [busy, setBusy] = useState(true),
+    [review, setReview] = useState<Review | null>(null),
     [error, setError] = useState('');
   const [mode, setMode] = useState<ImportMode | 'dashboard' | 'loading'>('loading'),
     [driveId, select] = useState('');
@@ -385,22 +390,33 @@ export function College({
         const slots = fixed
           ? []
           : await read('slots', ['slot_id', 'mentor_id', 'topic', 'start_time']);
-        const data = await workspace.campus<{ college: CollegeDetails; driveId: string }>(
-          'campuses/' + college.id + '/placements',
-          'POST',
-          {
-            company: get('company'),
-            name: get('name'),
-            date: get('date'),
-            collegeVersion: college.version,
-            driveId: drive?.id,
-            version: drive?.version,
-            applications,
-            slots,
-            fixed,
-          },
-        );
-        show(data.college, data.driveId);
+        const path = 'campuses/' + college.id + '/placements';
+        const payload = {
+          company: get('company'),
+          name: get('name'),
+          date: get('date'),
+          collegeVersion: college.version,
+          driveId: drive?.id,
+          version: drive?.version,
+          applications,
+          slots,
+          fixed,
+        };
+        const confirm = async () => {
+          const data = await workspace.campus<{ college: CollegeDetails; driveId: string }>(
+            path,
+            'POST',
+            payload,
+          );
+          show(data.college, data.driveId);
+        };
+        if (!drive) await confirm();
+        else
+          setReview({
+            action: 'Replace applications and timetable for ' + drive.company,
+            preview: await workspace.campus<SchedulePreview>(path + '/preview', 'POST', payload),
+            confirm,
+          });
       }
     });
   }
@@ -415,21 +431,24 @@ export function College({
     return <div className="empty">Only your college owner can manage rosters and companies.</div>;
   if (mode !== 'dashboard')
     return (
-      <ImportForm
-        {...{ college, mode, drive, save, error, busy }}
-        back={() => {
-          setMode('dashboard');
-          setError('');
-        }}
-        demo={() =>
-          run(async () => {
-            const sample = await workspace.campus<CollegeDetails>('campuses', 'POST', {
-              demo: true,
-            });
-            show(sample, sample.drives.find((d) => d.company === 'Company A')?.id);
-          })
-        }
-      />
+      <>
+        <ImportForm
+          {...{ college, mode, drive, save, error, busy }}
+          back={() => {
+            setMode('dashboard');
+            setError('');
+          }}
+          demo={() =>
+            run(async () => {
+              const sample = await workspace.campus<CollegeDetails>('campuses', 'POST', {
+                demo: true,
+              });
+              show(sample, sample.drives.find((d) => d.company === 'Company A')?.id);
+            })
+          }
+        />
+        {review && <RescheduleDialog review={review} back={() => setReview(null)} />}
+      </>
     );
   if (!college) return <div className="empty">Choose a college to view placements.</div>;
   const { students, drives } = college;

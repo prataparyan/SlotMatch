@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <queue>
 #include <string>
+#include <utility>
 #include <vector>
 
 using Graph = std::vector<std::vector<int>>;
@@ -74,6 +76,103 @@ public:
     }
 };
 
+// Unit-capacity min-cost max-flow. Keep sending flow until no augmenting
+// path exists, even when scheduling one more student costs an old booking.
+class Rescheduler {
+    using Cost = long long;
+    struct Edge { int to, reverse, cost; bool open; };
+    int students, sink;
+    std::vector<std::vector<Edge>> graph;
+    std::vector<Cost> potential;
+    std::vector<int> level;
+    std::vector<size_t> cursor;
+
+    void add(int u, int v, int cost) {
+        int a = static_cast<int>(graph[u].size()), b = static_cast<int>(graph[v].size());
+        graph[u].push_back({v, b, cost, true});
+        graph[v].push_back({u, a, -cost, false});
+    }
+    Cost reduced(int u, const Edge& e) const {
+        return e.cost + potential[u] - potential[e.to];
+    }
+    // Reweight residual edges so the cheapest augmenting paths have cost 0.
+    bool shortest() {
+        constexpr Cost INF = std::numeric_limits<Cost>::max()/2;
+        std::vector<Cost> dist(graph.size(), INF);
+        using Item = std::pair<Cost, int>;
+        std::priority_queue<Item, std::vector<Item>, std::greater<Item>> q;
+        dist[0] = 0;
+        q.push({0, 0});
+        while (!q.empty()) {
+            auto [d, u] = q.top();
+            q.pop();
+            if (d != dist[u]) continue;
+            for (const Edge& e : graph[u]) {
+                if (!e.open) continue;
+                Cost next = d + reduced(u, e);
+                if (next < dist[e.to]) {
+                    dist[e.to] = next;
+                    q.push({next, e.to});
+                }
+            }
+        }
+        if (dist[sink] == INF) return false;
+        for (int u = 0; u <= sink; ++u)
+            potential[u] += std::min(dist[u], dist[sink]);
+        return true;
+    }
+    // Batch equal-cost paths so dense drives don't need a shortest-path
+    // search per appointment. Reverse edges can reroute earlier choices.
+    bool layer() {
+        std::fill(level.begin(), level.end(), -1);
+        level[0] = 0;
+        std::queue<int> q;
+        q.push(0);
+        while (!q.empty()) {
+            int u = q.front();
+            q.pop();
+            for (const Edge& e : graph[u])
+                if (e.open && level[e.to] < 0 && reduced(u, e) == 0) {
+                    level[e.to] = level[u] + 1;
+                    q.push(e.to);
+                }
+        }
+        return level[sink] >= 0;
+    }
+    bool augment(int u) {
+        if (u == sink) return true;
+        for (auto& i = cursor[u]; i < graph[u].size(); ++i) {
+            Edge& e = graph[u][i];
+            if (e.open && level[e.to] == level[u]+1 && reduced(u, e) == 0 && augment(e.to)) {
+                e.open = false;
+                graph[e.to][e.reverse].open = true;
+                return true;
+            }
+        }
+        return false;
+    }
+public:
+    Rescheduler(int n, int m) : students(n), sink(n+m+1), graph(sink+1),
+        potential(sink+1), level(sink+1), cursor(sink+1) {
+        for (int u = 1; u <= n; ++u) add(0, u, 0);
+        for (int v = 1; v <= m; ++v) add(n+v, sink, 0);
+    }
+    void option(int u, int v, int cost) { add(u, students+v, cost); }
+    Matching solve() {
+        while (shortest()) {
+            while (layer()) {
+                std::fill(cursor.begin(), cursor.end(), 0);
+                while (augment(0)) {}
+            }
+        }
+        Matching result(students+1);
+        for (int u = 1; u <= students; ++u)
+            for (const Edge& e : graph[u])
+                if (e.to != 0 && !e.open) result[u] = e.to - students;
+        return result;
+    }
+};
+
 void print(const Matching& matched) {
     std::cout << std::count_if(matched.begin(),matched.end(),[](int x){return x!=0;}) << '\n';
     for (size_t u=1; u<matched.size(); ++u)
@@ -86,11 +185,18 @@ int main(int argc, char** argv) {
     int n,m,e;
     if (!(std::cin>>n>>m>>e) || n<0 || n>2000 || m<0 || m>2000 || e<0 || e>500000) return 1;
     Graph graph(n+1);
+    const bool reschedule = argc == 2 && std::string(argv[1]) == "--reschedule";
+    Rescheduler flow(reschedule ? n : 0, reschedule ? m : 0);
     for (int i=0; i<e; ++i) {
         int u,v;
         if (!(std::cin>>u>>v) || u<1 || u>n || v<1 || v>m) return 1;
         graph[u].push_back(v);
+        if (reschedule) {
+            int cost;
+            if (!(std::cin >> cost) || cost < 0 || cost > n+2) return 1;
+            flow.option(u, v, cost);
+        }
     }
-    if (argc==2 && std::string(argv[1])=="--compare") print(first_fit(graph,m));
-    print(HopcroftKarp(graph,m).solve());
+    if (reschedule || (argc==2 && std::string(argv[1])=="--compare")) print(first_fit(graph,m));
+    print(reschedule ? flow.solve() : HopcroftKarp(graph,m).solve());
 }

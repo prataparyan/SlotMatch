@@ -9,7 +9,12 @@ import { database } from '../backend/database.ts';
 import { api } from '../backend/api.ts';
 import { setupColleges } from '../backend/collegeSetup.ts';
 import { campuses } from '../src/collegeDirectory.ts';
-import { exampleAllocations, exampleRoster } from '../src/campusExample.ts';
+import {
+  exampleAllocations,
+  exampleApplications,
+  exampleRoster,
+  exampleSlots,
+} from '../src/campusExample.ts';
 
 test('College registration and placements', { timeout: 90000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'slotmatch-campus-'));
@@ -92,6 +97,47 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
         identifier: identity.name,
         password,
       });
+      assert.deepEqual(await get(), me);
+    },
+  );
+  await t.test(
+    'company sheet preview respects identities, dates, scope and fixed assignments',
+    async () => {
+      const route = path + '/placements/preview';
+      const replacement = {
+        collegeVersion: college.version,
+        driveId: company.id,
+        version: company.version,
+        company: company.company,
+        applications: exampleApplications.slice().reverse(),
+        slots: exampleSlots.map((s, i) => ({ ...s, slot_id: 'rekey-' + i })),
+      };
+      const before = await owner(path);
+      const me = await get();
+      const reordered = await owner(route, replacement);
+      assert.equal(reordered.unchanged, 45);
+      assert.deepEqual(reordered.changes, []);
+      const dated = await owner(route, { ...replacement, date: '2027-02-01' });
+      assert.equal(dated.changes.length, 45);
+      assert.equal(dated.unchanged, 0);
+      await other(route, replacement, 403);
+      await student(route, replacement, 403);
+      await owner(route, { ...replacement, version: 0 }, 409);
+      await owner(route, { ...replacement, collegeVersion: 0 }, 409);
+      const fixed = college.drives.find((d) => d.company === 'Company B');
+      const locked = await owner('drives/' + fixed.id);
+      await owner('drives/' + fixed.id + '/preview', locked, 400);
+      const corrected = await owner(route, {
+        company: fixed.company,
+        driveId: fixed.id,
+        version: fixed.version,
+        collegeVersion: college.version,
+        fixed: true,
+        applications: exampleAllocations.map((r, i) => (i ? r : { ...r, start_time: '16:00' })),
+      });
+      assert.equal(corrected.changes.length, 1);
+      assert.equal(corrected.changes[0].to.time, '16:00');
+      assert.deepEqual(await owner(path), before);
       assert.deepEqual(await get(), me);
     },
   );

@@ -1,0 +1,93 @@
+dialog.reschedule {
+  width: 600px;
+  overflow-wrap: anywhere;
+}
+.reschedule .dialog > p:first-of-type {
+  color: var(--ink);
+  font-weight: 600;
+}
+.planTotals {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 4px;
+  padding: 16px 12px;
+  background: #f3f2ff;
+  border-radius: 12px;
+  text-align: center;
+}
+.planTotals > div + div {
+  border-left: 1px solid #dbd8f7;
+}
+.planTotals strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font:
+    700 23px 'Space Grotesk Variable',
+    sans-serif;
+  color: #4336bd;
+  margin-top: 4px;
+}
+.planChanges {
+  max-height: min(33vh, 320px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 14px;
+}
+.planChanges > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.planChanges > div + div {
+  border-top: 1px solid var(--line);
+}
+.planChanges .planHead {
+  color: var(--muted);
+  background: #f8f9fc;
+  position: sticky;
+  top: 0;
+  font-size: 12px;
+}
+.planChanges small {
+  font-weight: 450;
+  margin-top: 3px;
+}
+.waitingBooking {
+  color: #975500;
+}
+.missingBooking {
+  color: var(--muted);
+}
+.samePlan {
+  color: #08795f;
+}
+@media (max-width: 480px) {
+  .reschedule .dialog {
+    padding: 15px;
+  }
+  .planTotals {
+    padding: 12px 3px;
+  }
+  .planTotals strong {
+    font-size: 17px;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .planTotals small {
+    font-size: 11px;
+  }
+  .planChanges > div {
+    gap: 6px;
+    padding: 9px;
+    font-size: 12px;
+  }
+  .reschedule .foot {
+    flex-wrap: wrap;
+  }
+}

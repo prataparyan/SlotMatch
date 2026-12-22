@@ -41,6 +41,7 @@ import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/space-grotesk';
 import { useDialog, csv } from './utils.ts';
 import { StudentLoginPanel } from './Student.tsx';
+import { RescheduleDialog, type Review } from './RescheduleDialog.tsx';
 import { Workspace, DrivePanel, SharePanel } from './Workspace.tsx';
 import { times, clock, initials, topics, loadDriveSheets } from './data.ts';
 import './style.css';
@@ -106,6 +107,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     [mode, choose] = useState<Strategy>('optimized'),
     [waiting, wait] = useState(false);
   const [dialog, show] = useState<DialogState | null>(null),
+    [review, setReview] = useState<Review | null>(null),
     [problem, fail] = useState(''),
     [busy, working] = useState(false),
     [prev, undo] = useState<Drive | null>(null);
@@ -154,30 +156,43 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     ),
   );
   const [kind, item] = dialog ?? ([undefined, undefined] as const);
-  const save = async (next: DriveInput | Promise<DriveInput>, reset = false, isUndo = false) => {
+  const save = async (
+    next: DriveInput | Promise<DriveInput>,
+    action: string,
+    reset = false,
+    isUndo = false,
+  ) => {
     if (busy || !editable) return;
     working(true);
+    fail('');
     try {
       const changes = await next;
-      await workspace.save(changes);
-      undo(isUndo ? null : data);
-      close();
-      search('');
-      if (reset) {
-        choose('optimized');
-        changePage('Schedule');
-      }
+      const confirm = async () => {
+        await workspace.save(changes);
+        undo(isUndo ? null : data);
+        close();
+        search('');
+        if (kind !== 'name') choose('optimized');
+        if (reset) changePage('Schedule');
+      };
+      if (kind === 'name') await confirm();
+      else setReview({ action, preview: await workspace.preview(changes), confirm });
     } catch (e) {
       fail(errorMessage(e));
     } finally {
       working(false);
     }
   };
-  const update = (patch: Partial<DriveInput>) => data && save({ ...data, sample: false, ...patch });
+  const update = (patch: Partial<DriveInput>, action: string) =>
+    data && save({ ...data, sample: false, ...patch }, action);
   const toggle = (target: Slot[]) => {
     const picked = new Set(target);
     const active = !target.some((t) => t.active);
-    return update({ slots: slots.map((s) => (picked.has(s) ? { ...s, active } : s)) });
+    const label = target.length === 1 ? clock(target[0].time) : 'all slots';
+    return update(
+      { slots: slots.map((s) => (picked.has(s) ? { ...s, active } : s)) },
+      (active ? 'Restore ' : 'Cancel ') + label + ' for ' + target[0].mentor,
+    );
   };
   async function submit(e: Submit) {
     e.preventDefault();
@@ -188,24 +203,43 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     try {
       if (kind === 'name') {
         if (!get('name')) throw Error('Enter a name.');
-        return update({ name: get('name') });
+        return update({ name: get('name') }, 'Rename drive');
       }
-      if (kind === 'import') return save(loadDriveSheets(f, data.name), true);
+      if (kind === 'import')
+        return save(
+          loadDriveSheets(f, data.name),
+          'Replace students and slots in ' + data.name,
+          true,
+        );
       const hours = f.getAll('time').map(String),
         topic = get('topic');
       if (!hours.length) throw Error('Choose at least one available time.');
       if (kind === 'student') {
         const student = { name: get('name'), times: hours, topic, id: item?.id || 'ST-' + newId() };
-        return update({
-          students: item ? students.map((s) => (s === item ? student : s)) : [...students, student],
-        });
+        return update(
+          {
+            students: item
+              ? students.map((s) => (s === item ? student : s))
+              : [...students, student],
+          },
+          (item ? 'Edit availability for ' : 'Add student ') + student.name,
+        );
       }
-      return update({
-        slots: [
-          ...slots,
-          ...hours.map((time) => ({ id: newId(), mentor: get('name'), topic, time, active: true })),
-        ],
-      });
+      return update(
+        {
+          slots: [
+            ...slots,
+            ...hours.map((time) => ({
+              id: newId(),
+              mentor: get('name'),
+              topic,
+              time,
+              active: true,
+            })),
+          ],
+        },
+        'Add interview slots for ' + get('name'),
+      );
     } catch (e) {
       fail(errorMessage(e));
     }
@@ -338,7 +372,9 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
           <div hidden={!data} className="status" title={'Signed in as @' + workspace.username}>
             <CloudCheck />
             {busy
-              ? 'Saving…'
+              ? kind === 'name'
+                ? 'Saving…'
+                : 'Checking…'
               : workspace.changed
                 ? 'New version'
                 : editable
@@ -351,7 +387,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
               disabled={busy}
               aria-label="Undo last edit"
               title="Undo last edit"
-              onClick={() => save(prev, true, true)}
+              onClick={() => save(prev, 'Undo the last edit', true, true)}
             >
               <Undo2 />
             </button>
@@ -656,7 +692,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                   )}
                 </section>
                 <footer hidden={data.fixed}>
-                  {mode === 'optimized' ? 'Hopcroft–Karp' : 'First-fit greedy'} ·{' '}
+                  {mode === 'optimized' ? 'Maximum matching' : 'First-fit greedy'} ·{' '}
                   {data.result.edges} eligible pairs{' '}
                   <button onClick={() => open('compare')}>
                     Compare algorithms <ArrowRight />
@@ -668,15 +704,21 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
         )}
       </main>
       {kind && data && (
-        <Dialog title={kind === 'confirmMentor' ? item[0].mentor : titles[kind]} close={close}>
+        <Dialog
+          title={kind === 'confirmMentor' ? item[0].mentor : titles[kind]}
+          close={() => {
+            if (!busy) close();
+          }}
+        >
           {kind === 'login' && data.role === 'OWNER' && (
             <StudentLoginPanel student={item} workspace={workspace} close={close} />
           )}
           {kind === 'compare' && result && (
             <>
               <p>
-                Same availability, two strategies. Greedy takes the first available slot.
-                Hopcroft–Karp can rearrange earlier choices to schedule the most students.
+                Same availability, two strategies. Greedy takes the first available slot. The
+                optimized plan uses Hopcroft–Karp for a new timetable and min-cost max-flow to keep
+                existing appointments when rescheduling.
               </p>
               {(['greedy', 'optimized'] as const).map((k) => (
                 <button
@@ -688,7 +730,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                   className={'bar ' + (k === mode ? 'chosen' : '')}
                 >
                   <span>
-                    {k === 'greedy' ? 'Greedy' : 'Hopcroft–Karp'}{' '}
+                    {k === 'greedy' ? 'Greedy' : 'Optimized'}{' '}
                     <b>
                       {result[k].matches.length} / {students.length}
                     </b>
@@ -705,8 +747,8 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 </button>
               ))}
               <p>
-                Maximum matching prioritizes the total count. Students may move when availability
-                changes.
+                SlotMatch schedules as many students as possible, then keeps as many original
+                interviews as it can. Students see only the optimized plan.
               </p>
             </>
           )}
@@ -810,7 +852,13 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => update({ students: students.filter((s) => s !== item) })}
+                    disabled={busy}
+                    onClick={() =>
+                      update(
+                        { students: students.filter((s) => s !== item) },
+                        'Remove ' + item.name,
+                      )
+                    }
                   >
                     <Trash2 />
                     Remove
@@ -818,7 +866,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 )}
                 <button disabled={busy} className="primary">
                   <Check />
-                  {kind === 'import' ? 'Import drive' : 'Save changes'}
+                  {kind === 'name' ? 'Save changes' : busy ? 'Checking…' : 'Preview changes'}
                 </button>
               </div>
             </form>
@@ -837,11 +885,17 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 </button>
               )}
               <button className="full" disabled={busy} onClick={() => toggle([item])}>
-                {item.active ? 'Cancel slot' : 'Restore slot'} and rematch <ArrowLeftRight />
+                {item.active ? 'Preview cancellation' : 'Preview restoration'} <ArrowLeftRight />
               </button>
               <button
                 className="full danger"
-                onClick={() => update({ slots: slots.filter((s) => s !== item) })}
+                disabled={busy}
+                onClick={() =>
+                  update(
+                    { slots: slots.filter((s) => s !== item) },
+                    'Remove ' + clock(item.time) + ' for ' + item.mentor,
+                  )
+                }
               >
                 Remove slot <Trash2 />
               </button>
@@ -853,8 +907,8 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 This will {item.some((s) => s.active) ? 'cancel' : 'restore'} all slots for this
                 mentor and recalculate assignments.
               </p>
-              <button className="primary" onClick={() => toggle(item)}>
-                Confirm and rematch
+              <button className="primary" disabled={busy} onClick={() => toggle(item)}>
+                Preview changes
               </button>
             </>
           )}
@@ -906,6 +960,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
           )}
         </Dialog>
       )}
+      {review && <RescheduleDialog review={review} back={() => setReview(null)} />}
     </>
   );
 }

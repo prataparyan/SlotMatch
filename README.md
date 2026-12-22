@@ -104,6 +104,12 @@ The [schema](prisma/schema.prisma) connects users to drives through ownership or
 
 Passwords are hashed with scrypt. Sessions use a seven-day HttpOnly cookie and a token digest in PostgreSQL. For demos, use synthetic student data.
 
+### Preview a schedule change
+
+Owners and coordinators can edit student availability, add or remove slots, or cancel and restore a mentor's sessions. Select **Preview changes** or **Preview cancellation** to see how the proposed timetable compares with the optimized schedule students currently see. The preview lists current and proposed appointments, including newly waitlisted students and anyone leaving the roster. **Back** returns to the edit without saving. **Confirm changes** recomputes the schedule against the same drive version and saves it atomically. If another editor saved first, reload and review again.
+
+To try it on the original sample, open **Mentors → Kabir Sethi → DSA · 9:30 AM → Preview cancellation**. Coverage drops from 19 to 18. Vikram moves to the waitlist and all 18 remaining appointments stay in place. You can also preview an undo, a standalone sheet import or a company sheet replacement. A fixed company sheet always uses its supplied allocations. A change of interview date counts as a move for every continuing appointment.
+
 ### Delete a drive
 
 Open **My drives** and choose **Delete** beside a drive you own. Check the drive name, then choose **Cancel** or **Delete permanently**. Export any records you need first. Deletion cannot be undone. If someone edits the drive during confirmation, reopen **My drives** to review the new version.
@@ -152,7 +158,9 @@ Suppose student A can take either of two slots and student B can only take the f
 
 [The server](schedule.ts) indexes active slots by topic and start time. It builds a bipartite graph with students on one side and mentor-time slots on the other. The [C++ solver](cpp/solver.cpp) processes the same graph twice. Hopcroft–Karp performs breadth-first layering and uses depth-first searches to find disjoint shortest augmenting paths. Its matching phase takes O(E√V) time on the active graph, with O(V + E) memory. Initializing the vertices also takes O(V) time.
 
-A bigger matching increases coverage. It does not assign a priority to one student over another, minimize schedule changes or optimize ranked preferences. Equal-size solutions can differ with input order. A real rollout should establish tie-breaking and confirmation rules before publishing times.
+For a new timetable, SlotMatch uses Hopcroft–Karp. When there are existing assignments, it uses **min-cost max-flow** for the optimized plan. Each student and each slot has capacity one. The solver sends flow until no augmenting path remains, so an extra interview always takes priority over preserving old bookings. It uses shortest paths with potentials and batches equal-cost paths using blocking flows.
+
+For a roster of N students, keeping the same mentor, time and topic costs 0. Keeping only the original time costs N + 1. Every other match costs N + 2. With the same number of matches, one more intact booking outweighs every time-only tie combined. The baseline comes from saved assignments for the same student ID and name. Regenerating slot IDs during a sheet import does not change that baseline. The tie-break uses the prior time, with no assumption that available times are ranked. Each drive is optimized independently.
 
 ### API and CLI
 
@@ -162,6 +170,8 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | --- | --- |
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
+| `POST /api/drives/:id/preview` | Preview the same versioned roster as PUT without writing to the database |
+| `POST /api/campuses/:id/placements/preview` | Preview a company sheet replacement with the college and drive versions |
 | `PUT /api/drives/:id` | Replace a roster by sending the name, students, slots and current version |
 | `DELETE /api/drives/:id` | As owner, send the current `version` to permanently delete just this drive |
 | `POST /api/drives/:id/student-login` | As owner, send studentId, version and action (`create` or `revoke`) |
@@ -178,7 +188,7 @@ Organizer accounts can call `POST /api/schedule` to preview a roster without sav
 }
 ```
 
-The CLI reads N M E, then E one-based student-slot pairs. It returns a count and the matched pairs. Pass --compare to print the greedy plan before the maximum matching.
+The CLI reads N M E, then E one-based student-slot pairs. It returns a count and the matched pairs. Pass `--compare` to print the greedy plan before the maximum matching. In `--reschedule` mode each edge is a triple `student slot cost` and the CLI returns the greedy and minimum-cost maximum matchings.
 
 ```sh
 npm run compile
@@ -193,4 +203,4 @@ The [integration tests](test/database.test.mjs) create a temporary PostgreSQL cl
 
 On the 1,000-student, 1,000-slot synthetic graph, the supplied order gives 822 greedy matches and 971 maximum matches. Across 15 seeded student orders the medians are 827 and 971. The benchmark includes native process startup and communication. These figures describe synthetic inputs. Measure a volunteer pilot separately before claiming student impact.
 
-A useful follow-up is assigning a cost to changing an existing appointment. First maximize coverage, then minimize disruption among maximum matchings. [Google's assignment example](https://developers.google.com/optimization/flow/assignment_min_cost_flow) explains the flow model.
+The rescheduling tests compare 40 seeded small instances with exhaustive search across all three objectives. Integration tests cover read-only previews, version conflicts, permissions, and company sheet replacements.

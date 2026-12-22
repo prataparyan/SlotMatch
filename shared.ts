@@ -22,6 +22,22 @@ export interface Slot extends Appointment {
   topic: string;
   active: boolean;
 }
+export type Interview = Pick<Slot, 'mentor' | 'time' | 'topic'>;
+export type InterviewState = Interview | 'waitlisted' | 'absent';
+export interface SchedulePreview {
+  before: number;
+  after: number;
+  unchanged: number;
+  waiting: number;
+  previousDate: string | null;
+  date: string | null;
+  changes: {
+    id: string;
+    name: string;
+    from: InterviewState;
+    to: InterviewState;
+  }[];
+}
 export interface MatchingPlan {
   matches: { student: string; slot: string }[];
   waiting: { student: string; reason: 'Slots full' | 'No compatible slot' }[];

@@ -92,6 +92,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     assert.deepEqual(await owner('GET', url), drive);
     await peer('GET', url, undefined, 404);
     await peer('PUT', url, drive, 403);
+    await peer('POST', url + '/preview', drive, 403);
   });
   async function grant(role) {
     drive = await owner('PUT', url + '/members', {
@@ -102,6 +103,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
   }
   await t.test('owner-controlled sharing and read-only access', async () => {
     await grant('VIEWER');
+    await peer('POST', url + '/preview', drive, 403);
     assert.equal((await peer('GET', url)).role, 'VIEWER');
     await peer('DELETE', url, { version: drive.version }, 403);
     await peer('PUT', url, drive, 403);
@@ -114,11 +116,49 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     await grant('COORDINATOR');
     await peer('DELETE', url, { version: drive.version }, 403);
   });
+  await t.test(
+    'preview is read-only, ignores supplied matches and saves the exact cancellation',
+    async () => {
+      const copy = await owner('POST', 'drives', demo, 201);
+      const path = 'drives/' + copy.id;
+      const edit = {
+        ...copy,
+        result: { optimized: { matches: [] } },
+        slots: copy.slots.map((s) => (s.id === 'M0S1' ? { ...s, active: false } : s)),
+      };
+      const preview = await owner('POST', path + '/preview', edit);
+      assert.deepEqual(
+        [preview.before, preview.after, preview.unchanged, preview.waiting],
+        [19, 18, 18, 3],
+      );
+      assert.deepEqual(preview.changes, [
+        {
+          id: 'ST-102',
+          name: 'Vikram Joshi',
+          from: { mentor: 'Kabir Sethi', time: '09:30', topic: 'DSA' },
+          to: 'waitlisted',
+        },
+      ]);
+      assert.deepEqual(await owner('GET', path), copy);
+      const saved = await owner('PUT', path, edit);
+      assert.deepEqual(
+        saved.result.optimized.matches,
+        copy.result.optimized.matches.filter((m) => m.student !== 'ST-102'),
+      );
+      assert.equal(saved.version, copy.version + 1);
+      await owner('POST', path + '/preview', edit, 409);
+      await owner('PUT', path, edit, 409);
+      await owner('DELETE', path, { version: saved.version });
+    },
+  );
   await t.test('cancellation persists and outdated edits cannot overwrite it', async () => {
     const change = {
       ...drive,
       slots: drive.slots.map((s) => ({ ...s, active: s.topic !== 'Web' })),
     };
+    const preview = await peer('POST', url + '/preview', change);
+    assert.equal(preview.unchanged, 14);
+    assert.deepEqual(await owner('GET', url), drive);
     const saved = await peer('PUT', url, change);
     assert.equal(saved.result.optimized.matches.length, 14);
     await owner('PUT', url, drive, 409);
@@ -174,6 +214,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       await student('GET', url, undefined, 403);
       await student('POST', 'drives', demo, 403);
       await student('POST', 'schedule', demo, 403);
+      await student('POST', url + '/preview', drive, 403);
       await student('PUT', url, drive, 403);
       await student('DELETE', url, { version: drive.version }, 403);
       await student('POST', route, request, 403);

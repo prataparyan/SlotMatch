@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Drive, DriveSummary, DriveInput, MemberRole, Schedule } from '../shared.ts';
-import { schedule } from '../schedule.ts';
+import { schedule, type PriorRoster } from '../schedule.ts';
+import { compareSchedules, savedSchedule } from './rescheduling.ts';
 import { requireInput as check } from '../runtime.ts';
 
 type Tx = Prisma.TransactionClient;
@@ -112,7 +113,7 @@ async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
 export const getDrive = (db: PrismaClient, id: string, userId: string) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
 
-export async function prepareDrive(data: DriveInput, fixed = false) {
+export async function prepareDrive(data: DriveInput, fixed = false, prior?: PriorRoster) {
   check(
     typeof data?.name === 'string' &&
       data.name.trim() &&
@@ -121,7 +122,7 @@ export async function prepareDrive(data: DriveInput, fixed = false) {
     'Enter a drive name up to 60 characters.',
   );
   // Clients submit the roster only. Never trust a supplied matching or owner.
-  const result = await schedule(data, fixed);
+  const result = await schedule(data, fixed, prior);
   return {
     name: data.name.trim(),
     sample: data.sample === true,
@@ -184,33 +185,31 @@ export async function createDrive(tx: Tx, ownerId: string, prepared: Prepared) {
 
 const stale = () =>
   httpError(409, 'Someone updated this drive. Reload the latest version before editing.');
-export async function updateDrive(
-  db: PrismaClient,
-  id: string,
-  userId: string,
-  data: DriveInput & { version: number },
-) {
+type Edit = DriveInput & { version: number };
+async function planEdit(db: PrismaClient, id: string, userId: string, data: Edit) {
   check(Number.isSafeInteger(data?.version) && data.version > 0, 'Drive version required.');
-  const access = await db.drive.findFirst({
-    where: { id, ...writable(userId) },
-    select: { version: true, companyId: true, fixed: true },
-  });
-  if (!access) throw httpError(403, 'You do not have permission to edit this drive.');
-  if (access.version !== data.version) throw stale();
-  check(!access.fixed, 'Update this pre-allocated schedule from College placements.');
-  const prepared = await prepareDrive(data);
-  if (access.companyId) {
-    const students = await db.student.findMany({
-      where: { driveId: id },
-      select: { id: true, name: true },
-    });
-    const names = new Map(students.map((s) => [s.id, s.name]));
+  const previous = await savedSchedule(db, { id, ...writable(userId) });
+  if (!previous) throw httpError(403, 'You do not have permission to edit this drive.');
+  if (previous.version !== data.version) throw stale();
+  check(!previous.fixed, 'Update this pre-allocated schedule from College placements.');
+  const prepared = await prepareDrive(data, false, previous.roster);
+  if (previous.companyId) {
     check(
-      students.length === prepared.students.length &&
-        prepared.students.every((s) => names.get(s.id) === s.name),
+      previous.roster.size === prepared.students.length &&
+        prepared.students.every((s) => previous.roster.get(s.id)?.name === s.name),
       'Update shortlisted students from College placements.',
     );
   }
+  return { previous, prepared };
+}
+
+export async function previewDrive(db: PrismaClient, id: string, userId: string, data: Edit) {
+  const { previous, prepared } = await planEdit(db, id, userId, data);
+  return compareSchedules(previous, prepared);
+}
+
+export async function updateDrive(db: PrismaClient, id: string, userId: string, data: Edit) {
+  const { prepared } = await planEdit(db, id, userId, data);
   return db.$transaction(
     async (tx) => {
       const change = await tx.drive.updateMany({

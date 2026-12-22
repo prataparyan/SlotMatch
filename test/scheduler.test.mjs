@@ -37,6 +37,78 @@ test('cancel all Web slots and explain the missing matches', async () => {
   assert.equal(result.optimized.waiting.filter((w) => w.reason === 'No compatible slot').length, 6);
   assert.equal(result.optimized.waiting.length, 7);
 });
+test('preserve mentor and time across re-keyed slots, but reroute to schedule more students', async () => {
+  const [a, b] = demo.slots;
+  const student = { ...demo.students[0], times: [a.time, b.time] };
+  const prior = new Map([[student.id, { name: student.name, slot: a }]]);
+  const slots = [b, { ...a, id: 'new-key' }];
+  const plan = async (students, slots) =>
+    (await schedule({ students, slots }, false, prior)).optimized;
+  const stable = await plan([student], slots);
+  assert.deepEqual(stable.matches, [{ student: student.id, slot: 'new-key' }]);
+  const expanded = await plan([student, demo.students[2]], slots);
+  assert.deepEqual(expanded.matches, [
+    { student: student.id, slot: b.id },
+    { student: demo.students[2].id, slot: 'new-key' },
+  ]);
+  const sameTime = await plan([student], [b, { ...a, mentor: 'Replacement' }]);
+  assert.equal(sameTime.matches[0].slot, a.id);
+  const reused = await plan(
+    [student],
+    [
+      { ...b, id: a.id },
+      { ...a, id: 'real' },
+    ],
+  );
+  assert.equal(reused.matches[0].slot, 'real');
+  assert.deepEqual((await plan([student], [])).matches, []);
+});
+
+test('rescheduling agrees with exhaustive search on 40 seeded graphs, including ties', async () => {
+  let seed = 579;
+  const pick = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let trial = 0; trial < 40; trial++) {
+    const slots = demo.slots.slice(0, 5);
+    const students = demo.students.slice(0, 6).map((s) => ({
+      ...s,
+      times: slots.filter(() => pick(2)).map((v) => v.time),
+    }));
+    for (const s of students) if (!s.times.length) s.times.push('22:00');
+    const prior = new Map(
+      students
+        .slice(0, 5)
+        .map((s, i) => [
+          s.id,
+          { name: s.name, slot: { ...slots[i], mentor: pick(2) ? slots[i].mentor : 'Old' } },
+        ]),
+    );
+    const result = (await schedule({ students, slots }, false, prior)).optimized.matches;
+    // Each digit represents a separate objective. No count can reach ten.
+    function score(s, v) {
+      const old = prior.get(s.id)?.slot;
+      return 100 + (old?.time === v.time ? (old.mentor === v.mentor ? 11 : 1) : 0);
+    }
+    function brute(i, used) {
+      if (i === students.length) return 0;
+      const s = students[i];
+      let best = brute(i + 1, used);
+      slots.forEach((v, j) => {
+        if (!(used & (1 << j)) && s.times.includes(v.time))
+          best = Math.max(best, score(s, v) + brute(i + 1, used | (1 << j)));
+      });
+      return best;
+    }
+    assert.equal(new Set(result.map((m) => m.student)).size, result.length);
+    assert.equal(new Set(result.map((m) => m.slot)).size, result.length);
+    const total = result.reduce((sum, m) => {
+      const s = students.find((s) => s.id === m.student);
+      const v = slots.find((v) => v.id === m.slot);
+      assert(s.times.includes(v.time));
+      return sum + score(s, v);
+    }, 0);
+    assert.equal(total, brute(0, 0), 'trial ' + trial);
+  }
+});
 test('case-insensitive topics, unused slots and duplicate times', async () => {
   const result = await schedule({
     students: [{ id: 'a', name: 'A', topic: 'dsa', times: ['09:00', '09:00'] }],

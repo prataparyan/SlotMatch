@@ -1,4 +1,11 @@
-import type { Drive, DriveInput, DriveSummary, MemberRole, StudentLogin } from '../shared.ts';
+import type {
+  Drive,
+  DriveInput,
+  DriveSummary,
+  MemberRole,
+  StudentLogin,
+  SchedulePreview,
+} from '../shared.ts';
 
 export type PasswordChange = (currentPassword: string, newPassword: string) => Promise<void>;
 export interface StudentActions {
@@ -20,6 +27,7 @@ export interface WorkspaceActions extends StudentActions {
   deleteDrive: (drive: DriveSummary) => Promise<void>;
   open: (id: string) => Promise<void>;
   save: (data: DriveInput) => Promise<void>;
+  preview: (data: DriveInput) => Promise<SchedulePreview>;
   share: (username: string, role: MemberRole | 'REMOVE') => Promise<void>;
 }
 export interface WorkspaceProps {

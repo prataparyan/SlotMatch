@@ -5,6 +5,7 @@ import {
   type DriveSummary,
   type Session,
   type StudentLogin,
+  type SchedulePreview,
 } from '../shared.ts';
 import type { Submit, WorkspaceActions, WorkspaceProps, Action } from './workspaceTypes.ts';
 import React, { useEffect, useState, useRef } from 'react';
@@ -409,6 +410,13 @@ export function Workspace({
       setDeleted(name);
     },
     open: async (id) => display(await send<Drive>('drives/' + id), true),
+    preview: (data) => {
+      const { id, version } = currentDrive();
+      return send<SchedulePreview>('drives/' + id + '/preview', 'POST', {
+        ...roster(data),
+        version,
+      });
+    },
     save: async (data) => {
       const { id, version } = currentDrive();
       display(await send<Drive>('drives/' + id, 'PUT', { ...roster(data), version }));
