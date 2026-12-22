@@ -91,6 +91,7 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       assert(!JSON.stringify(me).includes('example.invalid'));
       await student('campuses', undefined, 403);
       await student(companyPath, undefined, 403);
+      await student(companyPath + '/capacity', undefined, 403);
       await student('logout', {});
       await student('students/login', {
         college: college.code,
@@ -126,6 +127,7 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       await owner(route, { ...replacement, collegeVersion: 0 }, 409);
       const fixed = college.drives.find((d) => d.company === 'Company B');
       const locked = await owner('drives/' + fixed.id);
+      await owner('drives/' + fixed.id + '/capacity', undefined, 400);
       await owner('drives/' + fixed.id + '/preview', locked, 400);
       const corrected = await owner(route, {
         company: fixed.company,
@@ -475,6 +477,9 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
     });
     const waitDrive = await owner('drives/' + waiting.driveId);
     assert.equal(waitDrive.result.optimized.waiting[0].reason, 'Interview conflict');
+    const capacity = await owner('drives/' + waiting.driveId + '/capacity');
+    assert.equal(capacity.unavailable, 1);
+    assert.deepEqual(capacity.suggestions, []);
     await owner('drives/' + waiting.driveId, { version: waitDrive.version }, 200, 'DELETE');
   });
 
@@ -548,8 +553,60 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       assert.equal(wait.result.optimized.matches.length, 0);
       assert.equal((await owner(campus)).conflicts.length, 0);
       const booked = await owner(winner.path);
+      const beforeDelete = await owner(loser.path + '/capacity');
+      assert.equal(beforeDelete.unavailable, 1);
       await owner(winner.path, { version: booked.version }, 200, 'DELETE');
+      await owner(
+        loser.path + '/preview',
+        { ...wait, calendarVersion: beforeDelete.calendarVersion },
+        409,
+      );
+      const afterDelete = await owner(loser.path + '/capacity');
+      assert.equal(afterDelete.baseline, 1);
+      assert.deepEqual(afterDelete.suggestions, []);
       assert.equal((await owner(loser.path + '/preview', wait)).after, 1);
+    },
+  );
+  await t.test(
+    'the planner chooses a safe day and rejects a stale simulation after another booking',
+    async () => {
+      const request = {
+        ...auto('Planning', '10:00', [
+          slot('10:00', day, 'first'),
+          { ...slot('10:00', next, 'second'), active: 'no' },
+        ]),
+        collegeVersion: await version(),
+      };
+      // Both days are already busy at 10. A third day has no available interviewer.
+      const freeDay = '2027-03-14';
+      request.slots.push({ ...slot('10:00', freeDay, 'third'), active: 'no' });
+      const { driveId } = await owner(placements, request);
+      const path = 'drives/' + driveId;
+      const before = await owner(path);
+      const capacity = await owner(path + '/capacity');
+      assert.deepEqual(capacity.suggestions, [{ topic: 'DSA', time: '10:00', date: freeDay }]);
+      const extra = {
+        ...capacity.suggestions[0],
+        mentor: 'Extra panel',
+        id: 'extra',
+        active: true,
+      };
+      const edit = {
+        ...before,
+        slots: [...before.slots, extra],
+        calendarVersion: capacity.calendarVersion,
+      };
+      const preview = await owner(path + '/preview', edit);
+      assert.equal(preview.after, 1);
+      assert.equal(preview.changes[0].to.date, freeDay);
+      await owner(placements, {
+        ...allocation('New booking', '10:00'),
+        date: freeDay,
+        collegeVersion: await version(),
+      });
+      await owner(path, edit, 409, 'PUT');
+      assert.deepEqual((await owner(path + '/capacity')).suggestions, []);
+      assert.equal((await owner(path)).version, before.version);
     },
   );
 });

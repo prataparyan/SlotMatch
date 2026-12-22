@@ -103,6 +103,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
   }
   await t.test('owner-controlled sharing and read-only access', async () => {
     await grant('VIEWER');
+    await peer('GET', url + '/capacity', undefined, 404);
     await peer('POST', url + '/preview', drive, 403);
     assert.equal((await peer('GET', url)).role, 'VIEWER');
     await peer('DELETE', url, { version: drive.version }, 403);
@@ -114,8 +115,37 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       403,
     );
     await grant('COORDINATOR');
+    await peer('GET', url + '/capacity', undefined, 404);
     await peer('DELETE', url, { version: drive.version }, 403);
   });
+  await t.test(
+    'owner can simulate capacity without writing, then apply once with actual mentors',
+    async () => {
+      const copy = await owner('POST', 'drives', demo, 201);
+      const path = 'drives/' + copy.id;
+      const plan = await owner('GET', path + '/capacity');
+      assert.equal(plan.version, copy.version);
+      assert.equal(plan.baseline, 19);
+      assert.equal(plan.suggestions.length, 2);
+      const extras = plan.suggestions.map((s, i) => ({
+        ...s,
+        mentor: ['Alex Bose', 'Priya Singh'][i],
+        id: randomUUID(),
+        active: true,
+      }));
+      const edit = { ...copy, slots: [...copy.slots, ...extras] };
+      const preview = await owner('POST', path + '/preview', edit);
+      assert.deepEqual([preview.after, preview.unchanged, preview.waiting], [21, 19, 0]);
+      assert.deepEqual(await owner('GET', path), copy);
+      const saved = await owner('PUT', path, edit);
+      assert.deepEqual(saved.slots.slice(-2), extras);
+      assert.equal(saved.result.optimized.matches.length, 21);
+      assert.equal(saved.version, copy.version + 1);
+      await owner('PUT', path, edit, 409);
+      assert.deepEqual((await owner('GET', path + '/capacity')).suggestions, []);
+      await owner('DELETE', path, { version: saved.version });
+    },
+  );
   await t.test(
     'preview is read-only, ignores supplied matches and saves the exact cancellation',
     async () => {

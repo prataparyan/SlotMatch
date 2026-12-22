@@ -1,0 +1,170 @@
+.capacity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 18px 22px;
+  margin-bottom: 24px;
+  background: linear-gradient(105deg, #faf9ff, white 65%);
+  border-color: #dedbf9;
+}
+.capacityInfo {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+.capacityInfo h3,
+.capacityChips,
+.capacityControls,
+.capacityRow label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.capacityInfo h3 svg {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
+}
+.capacityInfo p {
+  margin: 7px 0 0;
+  font-size: 13px;
+}
+.capacityReasons {
+  margin-top: 8px;
+  max-height: 150px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.capacityReasons summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.capacityChips {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.capacityChips span {
+  font-size: 13px;
+  font-weight: 550;
+  border: 1px solid #e3e2f7;
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.capacityChips b,
+.capacityGain {
+  color: #08765b;
+  font-weight: 700;
+}
+.capacityChips b {
+  margin-left: 5px;
+}
+.capacityProjection strong {
+  font:
+    700 20px 'Space Grotesk Variable',
+    sans-serif;
+  display: block;
+  color: #4336bd;
+  margin-top: 3px;
+}
+dialog.capacityDialog {
+  width: 640px;
+}
+.capacityControls {
+  justify-content: space-between;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.capacityControls button {
+  border: 0;
+  color: var(--accent);
+  padding: 5px;
+}
+.capacityOptions {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: min(30vh, 280px);
+  overflow: auto;
+}
+.capacityRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  gap: 12px;
+  padding: 10px 12px;
+  align-items: center;
+}
+.capacityRow + .capacityRow {
+  border-top: 1px solid var(--line);
+}
+.capacityRow label {
+  font-weight: 650;
+  font-size: 13px;
+  cursor: pointer;
+}
+.capacityRow input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+}
+.capacityStart {
+  display: grid;
+  gap: 4px;
+}
+.capacityRow input:not([type='checkbox']),
+.capacityRow select {
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 7px;
+  border: 1px solid #d9dbe7;
+  background-color: white;
+}
+.capacityRow :disabled {
+  opacity: 0.5;
+}
+.capacityWarning {
+  font-size: 13px;
+  color: #8c4b03;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff6e5;
+}
+.capacityDialog .foot {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .capacity {
+    margin-bottom: 16px;
+    padding: 15px;
+    gap: 14px 10px;
+    justify-content: space-between;
+  }
+  .capacityProjection strong {
+    font-size: 17px;
+  }
+  .capacity > .primary {
+    flex: 1;
+  }
+}
+@media (max-width: 540px) {
+  .capacityRow {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .capacityRow input:not([type='checkbox']) {
+    grid-column: 1 / -1;
+  }
+  .capacityDialog .dialog {
+    padding: 15px;
+  }
+  .capacityDialog h2 {
+    font-size: 18px;
+  }
+}

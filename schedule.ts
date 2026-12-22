@@ -12,6 +12,8 @@ const text = (x: unknown, n = 60) =>
   typeof x === 'string' && x.trim().length > 0 && x.length <= n && !/[\r\n\0]/.test(x);
 const validTime = (x: unknown) => typeof x === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(x);
 const topic = (x: string) => x.trim().toLowerCase();
+export const MAX_SLOTS = 2000;
+export const MAX_EDGES = 500000;
 function validAvailability(t: unknown) {
   return (
     validTime(t) ||
@@ -37,7 +39,7 @@ export async function schedule(
   excludes?: (id: string, slot: Slot) => boolean,
 ): Promise<Schedule> {
   check(Array.isArray(students) && students.length <= 2000, 'Use up to 2,000 students.');
-  check(Array.isArray(slots) && slots.length <= 2000, 'Use up to 2,000 slots.');
+  check(Array.isArray(slots) && slots.length <= MAX_SLOTS, 'Use up to 2,000 slots.');
   const ids = new Set<string>(),
     used = new Set<string>(),
     free = new Map<string, number[]>();
@@ -93,7 +95,7 @@ export async function schedule(
       .sort((a, b) => a - b);
     if (candidates.length && !options.length) blocked.add(s.id);
     check(
-      edges.length + options.length <= 500000,
+      edges.length + options.length <= MAX_EDGES,
       'Too many eligible pairs. Split your drive into smaller groups.',
     );
     eligible.push(options.length);

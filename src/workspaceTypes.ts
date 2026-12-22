@@ -27,7 +27,7 @@ export interface WorkspaceActions extends StudentActions {
   deleteDrive: (drive: DriveSummary) => Promise<void>;
   open: (id: string) => Promise<void>;
   save: (data: DriveInput, calendarVersion?: number) => Promise<void>;
-  preview: (data: DriveInput) => Promise<SchedulePreview>;
+  preview: (data: DriveInput, calendarVersion?: number) => Promise<SchedulePreview>;
   share: (username: string, role: MemberRole | 'REMOVE') => Promise<void>;
 }
 export interface WorkspaceProps {

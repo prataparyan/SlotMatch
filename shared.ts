@@ -98,6 +98,18 @@ export interface DriveSummary {
 export interface Drive extends DriveSummary, Timetable {
   result: Schedule;
 }
+export type ExtraSlot = Pick<Slot, 'topic' | 'date' | 'time'>;
+export interface CapacityPlan {
+  version: number;
+  calendarVersion?: number;
+  days: string[];
+  // Rechecking other companies can free a booking without adding any slots.
+  baseline: number;
+  suggestions: ExtraSlot[];
+  bottlenecks: { topic: string; students: number; slots: number; starts: string[] }[];
+  unavailable: number;
+  limited: number;
+}
 export interface CollegeSummary extends Campus {
   id: string;
 }

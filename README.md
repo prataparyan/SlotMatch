@@ -123,6 +123,25 @@ Owners and coordinators can edit student availability, add or remove slots, or c
 
 To try it on the original sample, open **Mentors → Kabir Sethi → DSA · 9:30 AM → Preview cancellation**. Coverage drops from 19 to 18. Vikram moves to the waitlist and all 18 remaining appointments stay in place. You can also preview an undo, a standalone sheet import or a company sheet replacement. A fixed company sheet always uses its supplied allocations. A change of interview date counts as a move for every continuing appointment.
 
+### Plan extra interview slots
+
+Open an auto-matched drive as its owner. **Schedule → Optimized** shows **Scheduling recommendations** when students are waiting. For a quick demo, choose **My drives → Create sample drive**.
+
+1. Expand **Why these slots?** to see which students compete for the same limited times. In the sample, three DSA students can use only two existing slots at 10:00 and 10:30 AM. Web has the same shortage.
+2. Select **Simulate changes**. Change times, switch between the drive's dates or uncheck individual slots. The preview reruns the scheduler and shows the affected students. **Back** discards the simulation.
+3. Confirm availability with the interviewers and enter their names. Each selected slot must increase coverage. A single interviewer can cover different times within a drive. **Apply changes** rechecks the plan and saves it. Use **Undo last edit** to preview a reversal.
+
+| Extra slots on the sample drive | Scheduled | Waiting |
+| --- | ---: | ---: |
+| None | 19/21 | 2 |
+| DSA at 9 AM | 19/21 | 2 |
+| DSA at 10 AM | 20/21 | 1 |
+| DSA and Web at 10 AM | 21/21 | 0 |
+
+The [planner](backend/capacity.ts) starts with a maximum matching. It follows alternating paths from waitlisted students through compatible slots to their assigned students to explain each shortage. One extra 30-minute slot can schedule at most one more student. Each recommended slot has a distinct waiting student who can use it directly, so the projected gains also hold for a subset of the original recommendations. The planner spreads slots across times when possible. It does not optimize interviewer headcount.
+
+For a company drive, the planner checks the current college calendar and minimum break before recommending capacity. It identifies gains from rematching alone and flags students who need different availability. A changed drive or calendar invalidates the preview. The planner uses existing interview days and respects the 2,000-slot and 500,000-pair limits. Fixed allocations stay under **College → Update sheet**.
+
 ### Delete a drive
 
 Open **My drives** and choose **Delete** beside a drive you own. Check the drive name, then choose **Cancel** or **Delete permanently**. Export any records you need first. Deletion cannot be undone. If someone edits the drive during confirmation, reopen **My drives** to review the new version.
@@ -183,6 +202,7 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | --- | --- |
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
+| `GET /api/drives/:id/capacity` | As owner, inspect shortages, additional slots and current calendar version without saving |
 | `POST /api/drives/:id/preview` | Preview the same versioned roster as PUT without writing to the database |
 | `POST /api/campuses/:id/placements/preview` | Check a new or replacement company sheet against the college calendar |
 | `PUT /api/campuses/:id/break` | Set the college minimum break using `version` and `breakMinutes` |

@@ -15,6 +15,7 @@ import {
   createDrive,
   deleteDrive,
   getDrive,
+  getCapacity,
   shareDrive,
   updateDrive,
   previewDrive,
@@ -138,6 +139,9 @@ function campusRoutes(db: PrismaClient, isolated: boolean) {
   installColleges(app, db);
   app.get('/api/drives/:id', async (req, res) =>
     res.json(await getDrive(db, req.params.id, req.user.id)),
+  );
+  app.get('/api/drives/:id/capacity', async (req, res) =>
+    res.json(await getCapacity(db, req.params.id, req.user.id)),
   );
   app.post('/api/drives/:id/preview', async (req, res) =>
     res.json(await previewDrive(db, req.params.id, req.user.id, req.body)),

@@ -27,15 +27,64 @@ function AppointmentLabel({ value }: { value: InterviewState }) {
   );
 }
 
-export function RescheduleDialog({ review, back }: { review: Review; back: () => void }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const { action, preview, confirm } = review;
-  const { before, after, unchanged, waiting, changes, previousDate, date } = preview;
+export function ScheduleImpact({ preview }: { preview: SchedulePreview }) {
+  const { before, after, unchanged, waiting, changes } = preview;
   const moved = changes.filter(
     (c) => typeof c.from === 'object' && typeof c.to === 'object',
   ).length;
   const waitlisted = changes.filter((c) => c.to === 'waitlisted').length;
+  return (
+    <>
+      <div className="planTotals">
+        <div>
+          <small>Scheduled</small>
+          <strong>
+            {before} <ArrowRight aria-label="to" /> {after}
+          </strong>
+        </div>
+        <div>
+          <small>Unchanged</small>
+          <strong>{unchanged}</strong>
+        </div>
+        <div>
+          <small>Rescheduled</small>
+          <strong>{moved}</strong>
+        </div>
+      </div>
+      <p>
+        <b>{after - unchanged - moved}</b> newly scheduled · <b>{waitlisted}</b> newly waitlisted ·{' '}
+        <b>{waiting}</b> total on waitlist
+      </p>
+      {changes.length ? (
+        <div className="planChanges" tabIndex={0} role="region" aria-label="Changed appointments">
+          <div className="planHead">
+            <span>Student</span>
+            <span>Current</span>
+            <span>Proposed</span>
+          </div>
+          {changes.map(({ id, name, from, to }) => (
+            <div key={JSON.stringify([id, name])}>
+              <span>
+                {name}
+                <small>{id}</small>
+              </span>
+              <AppointmentLabel value={from} />
+              <AppointmentLabel value={to} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="samePlan">No student assignments will change.</p>
+      )}
+    </>
+  );
+}
+
+export function RescheduleDialog({ review, back }: { review: Review; back: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const { action, preview, confirm } = review;
+  const { previousDate, date } = preview;
   const dismiss = () => {
     if (!saving) back();
   };
@@ -76,52 +125,7 @@ export function RescheduleDialog({ review, back }: { review: Review; back: () =>
         )}
         {!preview.blocked && (
           <>
-            <div className="planTotals">
-              <div>
-                <small>Scheduled</small>
-                <strong>
-                  {before} <ArrowRight aria-label="to" /> {after}
-                </strong>
-              </div>
-              <div>
-                <small>Unchanged</small>
-                <strong>{unchanged}</strong>
-              </div>
-              <div>
-                <small>Rescheduled</small>
-                <strong>{moved}</strong>
-              </div>
-            </div>
-            <p>
-              <b>{after - unchanged - moved}</b> newly scheduled · <b>{waitlisted}</b> newly
-              waitlisted · <b>{waiting}</b> total on waitlist
-            </p>
-            {changes.length ? (
-              <div
-                className="planChanges"
-                tabIndex={0}
-                role="region"
-                aria-label="Changed appointments"
-              >
-                <div className="planHead">
-                  <span>Student</span>
-                  <span>Current</span>
-                  <span>Proposed</span>
-                </div>
-                {changes.map(({ id, name, from, to }) => (
-                  <div key={JSON.stringify([id, name])}>
-                    <span>
-                      {name}
-                      <small>{id}</small>
-                    </span>
-                    <AppointmentLabel value={from} />
-                    <AppointmentLabel value={to} />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="samePlan">No student assignments will change.</p>
-            )}
+            <ScheduleImpact preview={preview} />
             <small>Students will see the updated schedule only after you confirm.</small>
           </>
         )}

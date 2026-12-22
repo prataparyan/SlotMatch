@@ -5,6 +5,7 @@ import { compareSchedules, savedSchedule } from './rescheduling.ts';
 import { requireInput as check } from '../runtime.ts';
 import { slotStart } from '../shared.ts';
 import { bookings, Calendar } from './calendar.ts';
+import { recommendCapacity } from './capacity.ts';
 
 type Tx = Prisma.TransactionClient;
 type Prepared = Awaited<ReturnType<typeof prepareDrive>>;
@@ -69,9 +70,9 @@ export async function listDrives(db: PrismaClient, userId: string) {
 }
 
 const key = (topic: string, time: string) => topic.trim().toLowerCase() + '/' + time;
-async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
+async function snapshot(tx: Tx, id: string, userId: string, ownerOnly = false) {
   const row = await tx.drive.findFirst({
-    where: { id, ...readable(userId) },
+    where: { id, ...(ownerOnly ? { ownerId: userId } : readable(userId)) },
     select: {
       ...identity,
       edges: true,
@@ -132,10 +133,31 @@ async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
     }
     return login && row.ownerId === userId ? { ...student, login: login.username } : student;
   });
-  return { ...summary(row, userId), students, slots, result };
+  return { drive: { ...summary(row, userId), students, slots, result }, calendar };
+}
+async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
+  return (await snapshot(tx, id, userId)).drive;
 }
 export const getDrive = (db: PrismaClient, id: string, userId: string) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
+
+export async function getCapacity(db: PrismaClient, id: string, userId: string) {
+  const { drive, calendar, calendarVersion } = await db.$transaction(
+    async (tx) => {
+      const { drive, calendar } = await snapshot(tx, id, userId, true);
+      check(!drive.fixed, 'Use the company sheet to change fixed allocations.');
+      const college =
+        drive.company &&
+        (await tx.college.findUniqueOrThrow({
+          where: { id: drive.company.collegeId },
+          select: { version: true },
+        }));
+      return { drive, calendar, calendarVersion: college?.version };
+    },
+    { isolationLevel: 'RepeatableRead' },
+  );
+  return recommendCapacity(drive, calendar ?? undefined, calendarVersion);
+}
 
 export async function prepareDrive(
   data: DriveInput,

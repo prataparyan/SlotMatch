@@ -410,11 +410,12 @@ export function Workspace({
       setDeleted(name);
     },
     open: async (id) => display(await send<Drive>('drives/' + id), true),
-    preview: (data) => {
+    preview: (data, calendarVersion) => {
       const { id, version } = currentDrive();
       return send<SchedulePreview>('drives/' + id + '/preview', 'POST', {
         ...roster(data),
         version,
+        calendarVersion,
       });
     },
     save: async (data, calendarVersion) => {

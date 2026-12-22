@@ -51,6 +51,7 @@ import './workspace.css';
 import './campus.css';
 import { College, FileInput } from './College.tsx';
 import { dayLabel } from './CampusStudent.tsx';
+import { CapacityPanel } from './CapacityPanel.tsx';
 const group = (a: string[]) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
 type Page = 'Schedule' | 'Students' | 'Mentors' | 'College' | 'My drives';
@@ -305,7 +306,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
   );
   const list = (
     <div className="hscroll">
-      <table className="roster">
+      <table className="roster driveRoster">
         <thead>
           <tr>
             <th>Student</th>
@@ -563,6 +564,22 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                     <ArrowUpRight />
                   </button>
                 </section>
+                {page === 'Schedule' &&
+                  mode === 'optimized' &&
+                  data.role === 'OWNER' &&
+                  !data.fixed &&
+                  plan.waiting.length > 0 && (
+                    <CapacityPanel
+                      key={data.id + '-' + data.version}
+                      drive={data}
+                      workspace={workspace}
+                      disabled={busy || workspace.changed}
+                      applied={() => {
+                        undo(data);
+                        changePage('Schedule');
+                      }}
+                    />
+                  )}
                 <section className="panel">
                   <header className="tools">
                     {page === 'Schedule' ? (
