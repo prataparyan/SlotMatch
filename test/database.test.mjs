@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { api } from '../backend/api.ts';
 import { database } from '../backend/database.ts';
 import { demo } from '../src/data.ts';
+import { auditDrive } from '../backend/audit.ts';
 
 test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'slotmatch-integration-'));
@@ -86,6 +87,29 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     assert.deepEqual(drive.students, demo.students);
     assert.deepEqual(drive.slots, demo.slots);
   });
+  await t.test(
+    'audit events roll back with their write and the owner controls the cursor',
+    async () => {
+      const { events } = await owner('GET', 'audit');
+      assert.equal(events[0].driveId, drive.id);
+      assert.equal(events[0].action, 'Drive created');
+      await visitor('GET', 'audit', undefined, 401);
+      await peer('GET', 'audit?cursor=' + events[0].id, undefined, 400);
+      await owner('GET', 'audit?cursor=broken', undefined, 400);
+      const { ownerId } = await db.prisma.drive.findUniqueOrThrow({ where: { id: drive.id } });
+      await assert.rejects(
+        db.prisma.$transaction(async (tx) => {
+          await tx.drive.update({ where: { id: drive.id }, data: { name: 'Rollback' } });
+          await auditDrive(tx, drive.id, ownerId, 'Schedule saved');
+          throw Error('abort test');
+        }),
+        /abort test/,
+      );
+      assert.deepEqual((await owner('GET', 'audit')).events, events);
+      assert.equal((await owner('GET', url)).name, drive.name);
+      await peer('GET', url + '/interviews', undefined, 404);
+    },
+  );
   await t.test(
     'Algorithm Lab requires an organizer session and leaves the drive untouched',
     async () => {
@@ -194,16 +218,24 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     },
   );
   await t.test('cancellation persists and outdated edits cannot overwrite it', async () => {
+    const history = await owner('GET', 'audit');
     const change = {
       ...drive,
       slots: drive.slots.map((s) => ({ ...s, active: s.topic !== 'Web' })),
     };
     const preview = await peer('POST', url + '/preview', change);
     assert.equal(preview.unchanged, 14);
+    assert.deepEqual(await owner('GET', 'audit'), history);
     assert.deepEqual(await owner('GET', url), drive);
     const saved = await peer('PUT', url, change);
     assert.equal(saved.result.optimized.matches.length, 14);
     await owner('PUT', url, drive, 409);
+    const activity = await owner('GET', 'audit');
+    assert.equal(activity.events[0].actor, 'peer');
+    assert.equal(activity.events[0].action, 'Schedule saved');
+    assert.equal(activity.events[0].version, saved.version);
+    assert.equal(activity.events[1].id, history.events[0].id);
+    assert(!(await peer('GET', 'audit')).events.some((e) => e.driveId === drive.id));
     drive = await owner('GET', url);
     assert.equal(drive.version, saved.version);
     assert.equal(drive.result.optimized.waiting.length, 7);
@@ -261,6 +293,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
         },
       });
       await student('GET', url, undefined, 403);
+      await student('GET', 'audit', undefined, 403);
       await student('POST', 'drives', demo, 403);
       await student('POST', 'schedule', demo, 403);
       await student('POST', 'lab', { slots: 1, options: [[1]] }, 403);
@@ -355,6 +388,11 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       const keep = (await visitor('GET', 'session')).drives.find((d) => d.id !== drive.id);
       const before = await visitor('GET', 'drives/' + keep.id);
       assert.deepEqual(await visitor('DELETE', url, { version }), { ok: true });
+      const history = await visitor('GET', 'audit');
+      assert.equal(history.events[0].action, 'Drive deleted');
+      assert.equal(history.events[0].driveId, drive.id);
+      assert(!JSON.stringify(history).includes(issued.password));
+      assert(!JSON.stringify(history).includes(issued.username));
       await visitor('GET', url, undefined, 404);
       await peer('GET', url, undefined, 404);
       assert.equal((await student('GET', 'session')).username, null);
@@ -365,8 +403,32 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       assert.deepEqual(await visitor('GET', 'drives/' + keep.id), before);
       await visitor('DELETE', 'drives/' + keep.id, { version: keep.version });
       assert.deepEqual((await visitor('GET', 'session')).drives, []);
-      await visitor('POST', 'drives', { name: 'Fresh start', students: [], slots: [] }, 201);
+      const empty = await visitor(
+        'POST',
+        'drives',
+        { name: 'Fresh start', students: [], slots: [] },
+        201,
+      );
+      assert.deepEqual(await visitor('GET', 'drives/' + empty.id + '/interviews'), {
+        version: 1,
+        live: [],
+      });
       assert.equal((await visitor('GET', 'session')).drives.length, 1);
     },
   );
+  await t.test('audit pages are stable for equal timestamps and intervening writes', async () => {
+    const event = await db.prisma.auditEvent.findFirstOrThrow({ where: { driveId: drive.id } });
+    await db.prisma.auditEvent.createMany({
+      data: Array.from({ length: 25 }, () => ({ ...event, id: randomUUID() })),
+    });
+    const a = await visitor('GET', 'audit');
+    assert.equal(a.events.length, 20);
+    assert(a.nextCursor);
+    await visitor('POST', 'drives', { name: 'Newer', students: [], slots: [] }, 201);
+    const b = await visitor('GET', 'audit?cursor=' + a.nextCursor);
+    assert(b.events.length > 0);
+    assert(
+      !b.events.some((e) => a.events.some((first) => first.id === e.id) || e.target === 'Newer'),
+    );
+  });
 });

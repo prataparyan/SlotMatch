@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { auditCollege, auditDrive, coverage } from './audit.ts';
 import type { Router } from 'express';
 import type { Campus, CollegeDetails, Student, Slot, SheetRow } from '../shared.ts';
 import { randomBytes } from 'node:crypto';
@@ -339,6 +340,13 @@ async function placement(
   }
   await tx.application.createMany({ data: apps.map((a) => ({ ...a, driveId: id })) });
   await insertRoster(tx, id, prepared, undefined, progress);
+  await auditDrive(
+    tx,
+    id,
+    ownerId,
+    input.driveId ? 'Company sheet updated' : 'Company drive created',
+    company + ' · ' + coverage(prepared),
+  );
   return id;
 }
 
@@ -398,6 +406,12 @@ async function importRoster(
       });
   }
   if (additions.length) await tx.enrollment.createMany({ data: additions });
+  await auditCollege(
+    tx,
+    id,
+    'Roster imported',
+    incoming.length + ' rows · ' + additions.length + ' added',
+  );
 }
 
 export async function insertCollege(
@@ -409,6 +423,7 @@ export async function insertCollege(
   const records = roster(rows, code);
   const college = await tx.college.create({ data: { ownerId, name, code } });
   await tx.enrollment.createMany({ data: records.map((r) => ({ ...r, collegeId: college.id })) });
+  await auditCollege(tx, college.id, 'College created', records.length + ' students');
   for (const input of drives) await placement(tx, ownerId, college, input, records);
   return college.id;
 }
@@ -536,6 +551,12 @@ export function installColleges(app: Router, db: PrismaClient, live: LiveChannel
         }
       }
       await tx.college.update({ where: { id }, data: { breakMinutes } });
+      await auditCollege(
+        tx,
+        id,
+        'Minimum break changed',
+        previous.breakMinutes + ' → ' + breakMinutes + ' min',
+      );
       return getCollege(tx, owner, id);
     }, options);
     res.json(result);

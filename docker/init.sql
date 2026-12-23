@@ -1,0 +1,3 @@
+\getenv app_password APP_PASSWORD
+CREATE ROLE slotmatch LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_password';
+CREATE DATABASE slotmatch OWNER slotmatch;

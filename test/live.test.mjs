@@ -128,6 +128,9 @@ test('Live interviews over authenticated WebSockets', { timeout: 90000 }, async 
       await owner(route(live), { action: 'complete' }, 400);
       const notice = event(staff, 'interview:changed');
       const checked = await student(route(live), { action: 'check-in' });
+      const activity = (await owner('audit')).events[0];
+      assert.equal(activity.action, 'Student checked in');
+      assert.equal(activity.actor, 'Student');
       assert.equal(checked.checkedIn, true);
       assert.deepEqual(await notice, []);
       await owner(route(live), { action: 'start' }, 409);

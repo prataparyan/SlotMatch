@@ -1,6 +1,9 @@
 import type { PrismaClient } from '@prisma/client';
 import type { Session } from '../shared.ts';
 import { installColleges } from './colleges.ts';
+import { auditPage } from './audit.ts';
+import { limits, type Budgets } from './limits.ts';
+import { installDocs } from './openapi.ts';
 import express from 'express';
 import { requireInput as check } from '../runtime.ts';
 import { schedule } from '../schedule.ts';
@@ -25,9 +28,23 @@ import {
   previewDrive,
 } from './drives.ts';
 
-export function api(db: PrismaClient | Map<string, PrismaClient>) {
+export function api(db: PrismaClient | Map<string, PrismaClient>, budgets: Budgets = {}) {
   const app = express();
   app.disable('x-powered-by');
+  const quotas = limits(budgets);
+  app.use('/api', quotas.ip);
+  app.post(
+    [
+      '/api/login',
+      '/api/register',
+      '/api/students/login',
+      '/api/students/register',
+      '/api/students/verify',
+      '/api/change-password',
+    ],
+    quotas.auth,
+  );
+  installDocs(app);
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!['GET', 'HEAD'].includes(req.method)) {
@@ -45,7 +62,7 @@ export function api(db: PrismaClient | Map<string, PrismaClient>) {
   function routesFor(client: PrismaClient, code = '') {
     const channel = new LiveChannel(client);
     channels.set(code, channel);
-    return campusRoutes(client, isolated, channel);
+    return campusRoutes(client, isolated, channel, quotas);
   }
   app.locals.attachRealtime = (server: import('node:http').Server) =>
     attachRealtime(server, channels);
@@ -109,6 +126,7 @@ export function api(db: PrismaClient | Map<string, PrismaClient>) {
       if (err.type === 'entity.parse.failed')
         return res.status(400).json({ error: 'Invalid JSON.' });
       if (err.status === 413) return res.status(413).json({ error: 'Use a roster under 2 MB.' });
+      if (err.status === 429) res.set('Retry-After', '1');
       if (err.status && err.status >= 400 && err.status <= 503 && err.status !== 500)
         return res.status(err.status).json({ error: err.message });
       console.error('Request failed', err.name, err.code);
@@ -118,7 +136,12 @@ export function api(db: PrismaClient | Map<string, PrismaClient>) {
   return app;
 }
 
-function campusRoutes(db: PrismaClient, isolated: boolean, live: LiveChannel) {
+function campusRoutes(
+  db: PrismaClient,
+  isolated: boolean,
+  live: LiveChannel,
+  quotas: ReturnType<typeof limits>,
+) {
   const app = express.Router();
   app.post(
     [
@@ -137,6 +160,7 @@ function campusRoutes(db: PrismaClient, isolated: boolean, live: LiveChannel) {
     },
   );
   installAuth(app, db);
+  app.use('/api', quotas.account);
   app.post('/api/interviews/:liveId', async (req, res) => {
     const { driveId, collegeId, studentId, next } = await changeInterview(
       db,
@@ -158,6 +182,24 @@ function campusRoutes(db: PrismaClient, isolated: boolean, live: LiveChannel) {
       throw httpError(403, 'Student accounts can only view their own session.');
     next();
   });
+  app.get('/api/audit', async (req, res) =>
+    res.json(await auditPage(db, req.user.id, req.query.cursor)),
+  );
+  app.post(
+    [
+      '/api/schedule',
+      '/api/lab',
+      '/api/drives',
+      '/api/drives/:id/preview',
+      '/api/drives/:id/student-login',
+      '/api/campuses',
+      '/api/campuses/:id/placements',
+      '/api/campuses/:id/placements/preview',
+    ],
+    quotas.compute,
+  );
+  app.put('/api/drives/:id', quotas.compute);
+  app.get('/api/drives/:id/capacity', quotas.compute);
   app.post('/api/schedule', async (req, res) => res.json(await schedule(req.body || {})));
   app.post('/api/lab', async (req, res) => res.json(await runLab(req.body)));
   app.post('/api/drives', async (req, res) => {

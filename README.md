@@ -29,12 +29,34 @@ By default, the app starts a local PostgreSQL server on loopback, applies [migra
 | `npm run typecheck` | Generate the Prisma client and check the frontend, backend and scripts with strict TypeScript |
 | `npm test` | Check types and run the solver, import and API tests with temporary PostgreSQL databases |
 | `npm run benchmark` | Compare algorithms across reproducible student orders |
+| `npm run load:test` | Run a k6 test with eight authenticated users against a disposable PostgreSQL database |
 | `npm run build` | Check types, compile C++ and build the production UI |
 | `npm run serve` | Run an existing build |
 
 Vite builds the React components from `.tsx`. Node runs the server and scripts directly from `.ts` using type stripping. Run `npm run typecheck` to check types without rebuilding the UI. The JavaScript integration tests exercise these same modules, including requests with intentionally invalid input.
 
 Restart after editing C++ or server files. The server binds to loopback by default. If port 4210 is busy, stop the previous process in its terminal or set `PORT` to a free port.
+
+## Run with Docker Compose
+
+With Docker and Compose installed, generate two private passwords **once** in the project folder. The following command leaves an existing `.env.docker` file untouched. Keep this ignored file for future restarts.
+
+```sh
+(
+  umask 077
+  if [ ! -e .env.docker ]; then
+    {
+      echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+      echo "SLOTMATCH_DB_PASSWORD=$(openssl rand -hex 24)"
+    } > .env.docker
+  fi
+)
+docker compose --env-file .env.docker up --build --wait
+```
+
+Open [SlotMatch on port 4211](http://127.0.0.1:4211) and create a **new test account**. Compose runs one standalone database in a named volume. The local campus databases, logins and files stay separate. Use a different browser profile if you already have a session on the same hostname, since cookies span ports.
+
+The [multi-stage image](Dockerfile) builds the React app and C++17 solver, then runs Node as a non-root user. PostgreSQL stays on the internal network. The app uses its own database role, runs migrations and checks database connectivity at [the health endpoint](http://127.0.0.1:4211/api/health). Set `SLOTMATCH_PORT` to choose another port. Stop the stack with `docker compose --env-file .env.docker down`. Keep the volume to retain data. Avoid `down --volumes` unless you intend to erase that deployment.
 
 ## Try a college placement drive
 
@@ -179,6 +201,30 @@ Copy [`.env.example`](.env.example) to `.env` and set `DATABASE_URL` to a dedica
 
 Production mode (`NODE_ENV=production`) requires `DATABASE_URL`. For an HTTPS reverse proxy, set `APP_ORIGIN` to the exact public origin without a trailing slash and `COOKIE_SECURE=true`. Account registration is open, so restrict access to the app before using it for a private event.
 
+### Load testing and query plans
+
+Install k6 on your PATH, set `K6_BIN` to its executable or put it in `build/k6`. Run `npm run load:test` from the project folder. The [launcher](scripts/load-test.ts) uses a temporary PostgreSQL database and an ephemeral loopback port. It ignores the app's database URL, seeds 500 synthetic bookings, runs the [k6 workload](load/interviews.js) and cleans up on completion. See [measurements and index choices](docs/load-test.md) for the before and after results.
+
+### Owner activity log
+
+Open **My drives → Activity log** to see who saved a change, when, and the affected drive or college version. The newest 20 entries appear first. **Show older changes** loads the next page. A coordinator's edits appear in the owner's history. Each organizer can read only their own resources' history. Students cannot access the log.
+
+The [audit writer](backend/audit.ts) runs inside the same PostgreSQL transaction as drive creation, updates and deletion, sharing, student login issue or revocation, college and roster changes, break changes, company sheets and live interview actions. Previews and rolled-back writes leave no entries. History begins after migration and survives drive deletion. Events keep resource IDs and titles, actor ID and label, version, timestamp and a short description. Student check-ins display **Student**. The log omits passwords, session tokens and spreadsheet contents. It currently has no automatic expiry.
+
+### HTTP request limits
+
+The [rate limits](backend/limits.ts) use one-minute windows in a single Node process. A process restart resets the counters. The shared address limit runs before request body parsing. Account limits use the authenticated campus and user ID. Heavy operations count toward both their normal read or write limit and the compute limit.
+
+| Scope | Requests per minute |
+| --- | ---: |
+| All API requests from one network address | 3,600 |
+| Sign-in, registration, student verification and password changes combined per network address | 20 |
+| Authenticated reads per account | 600 |
+| Authenticated writes per account | 120 |
+| Scheduling, previews, capacity, Algorithm Lab, drive creation, company imports and issued logins per account | 60 |
+
+Clients should respect the `RateLimit` and `Retry-After` headers on HTTP 429 responses. Express uses the connecting address by default. If a reverse proxy fronts the app, configure only trusted proxy addresses for your deployment before relying on client-specific IP limits. Multiple replicas would require a shared counter store.
+
 ### Live connections
 
 Forward WebSocket upgrades for `/api/live/` to the same Node server as the API. [Socket.IO](backend/realtime.ts) checks the request origin and the existing session cookie. Each campus database has a separate connection registry. After a successful write, the server sends a signal (`schedule:changed` or `interview:changed`) without student details. The [client](src/live.ts) then requests its authorized view. It also refreshes on reconnection and when the window regains focus. While disconnected, a visible dashboard falls back to a check every 15 seconds.
@@ -228,10 +274,13 @@ For a roster of N students, keeping the same date, mentor, time and topic costs 
 
 ### API and CLI
 
+Open [Swagger UI](http://localhost:4210/api/docs) in the same browser and hostname as your signed-in account. For Docker use [port 4211](http://127.0.0.1:4211/api/docs). Try **GET /session → Try it out → Execute** first. Writes affect the connected database. The UI serves its assets locally and uses the browser's session cookie. The [OpenAPI JSON](http://localhost:4210/api/openapi.json) describes 31 HTTP operations. Socket.IO events are described under **Live connections**.
+
 Register or sign in via `POST /api/register` or `POST /api/login` with a JSON username and password. Send the session cookie on subsequent requests. Use `GET /api/session` to list accessible drives and `POST /api/logout` with an empty JSON object to sign out.
 
 | Endpoint | Purpose |
 | --- | --- |
+| `GET /api/audit` | Page through owned resources' activity. Pass the returned `nextCursor` as `?cursor=…` to read older entries |
 | `POST /api/lab` | As an organizer, send a slot count and one list of one-based slot numbers per student, e.g. `{"slots":2,"options":[[1,2],[1]]}`. Returns both event traces and timings in nanoseconds. |
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |

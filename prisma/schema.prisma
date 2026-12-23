@@ -41,6 +41,23 @@ model Session {
   @@index([expiresAt])
 }
 
+// Independent of the live drive and actor, which may both be removed.
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  ownerId    String   @db.Uuid
+  actorId    String   @db.Uuid
+  actor      String   @db.VarChar(32)
+  driveId    String?  @db.Uuid
+  collegeId  String?  @db.Uuid
+  target     String   @db.VarChar(80)
+  action     String   @db.VarChar(48)
+  version    Int
+  detail     String   @db.VarChar(160)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([ownerId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
 model Drive {
   companyId     String?       @db.Uuid
   company       Company?      @relation(fields: [companyId], references: [id], onDelete: Restrict)

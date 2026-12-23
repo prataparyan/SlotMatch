@@ -148,6 +148,39 @@
   overflow-wrap: anywhere;
   min-width: 0;
 }
+.activityLog {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 12px;
+}
+.activityLog > button {
+  background: #f7f7ff;
+  color: var(--accent);
+  border: 0;
+  width: 100%;
+}
+.activityLog > button svg:last-child {
+  margin-left: auto;
+}
+.activityLog > button[aria-expanded='true'] svg:last-child {
+  transform: rotate(90deg);
+}
+#activityRecords {
+  overflow: auto;
+  max-height: clamp(180px, 32vh, 320px);
+  padding: 0 15px 12px;
+  overflow-wrap: anywhere;
+}
+#activityRecords article {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  line-height: 1.55;
+}
+#activityRecords p,
+#activityRecords small {
+  color: var(--muted);
+  display: block;
+}
 .driveList {
   max-height: 225px;
   overflow: auto;

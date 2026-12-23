@@ -102,6 +102,14 @@ test(
       const account = (await fetchApi('session', undefined, cookie)).data;
       assert.equal(account.username, username);
       const colleges = (await fetchApi('campuses', undefined, cookie)).data;
+      const audit = (await fetchApi('audit', undefined, cookie)).data.events;
+      assert(audit.some((event) => event.action === 'Company drive created'));
+      assert(
+        audit.every(
+          (event) =>
+            event.collegeId === colleges[0].id || (!event.collegeId && code === 'JIIT-NOIDA'),
+        ),
+      );
       assert.deepEqual(
         colleges.map((c) => c.code),
         [code],

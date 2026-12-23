@@ -66,19 +66,8 @@ export function tokenFor(req: Pick<Request, 'headers'>) {
   )?.[1];
 }
 export function installAuth(app: Router, db: PrismaClient) {
-  const attempts = new Map<string | undefined, { count: number; until: number }>();
-  function throttle(req: Request) {
-    const now = Date.now();
-    for (const [key, bucket] of attempts) if (bucket.until <= now) attempts.delete(key);
-    const bucket = attempts.get(req.ip) || { count: 0, until: now + 60000 };
-    if (bucket.count >= 20 || hashing >= 2)
-      throw httpError(429, 'Too many sign-in attempts. Try again in a minute.');
-    bucket.count++;
-    attempts.set(req.ip, bucket);
-  }
   function account(create: boolean, campus = false): RequestHandler {
     return async (req, res) => {
-      throttle(req);
       const input = req.body || {};
       const password = input.password;
       checkPasswordLength(password);
@@ -161,7 +150,6 @@ export function installAuth(app: Router, db: PrismaClient) {
     ),
   );
   app.post('/api/students/verify', async (req, res) => {
-    throttle(req);
     await verifyEnrollment(db, req.body || {});
     res.json({ verified: true });
   });
@@ -194,7 +182,6 @@ export function installAuth(app: Router, db: PrismaClient) {
   // All account types may change their own password. The authenticated session
   // selects both the campus database and the user, including for issued logins.
   app.post('/api/change-password', async (req, res) => {
-    throttle(req);
     const { currentPassword, newPassword } = req.body || {};
     check(
       typeof currentPassword === 'string' &&

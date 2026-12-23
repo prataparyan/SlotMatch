@@ -1,5 +1,6 @@
 import {
   errorMessage,
+  type AuditPage,
   type Drive,
   type DriveInput,
   type DriveSummary,
@@ -18,6 +19,7 @@ import {
   LockKeyhole,
   LogOut,
   CalendarPlus,
+  History,
   UserRoundPlus,
   Database,
   Upload,
@@ -561,6 +563,69 @@ function DeleteDriveDialog({
   );
 }
 
+function ActivityLog({ workspace }: Pick<WorkspaceProps, 'workspace'>) {
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<AuditPage | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function load(cursor?: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await workspace.campus<AuditPage>(
+        'audit' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
+      );
+      setPage((previous) =>
+        cursor && previous ? { ...result, events: [...previous.events, ...result.events] } : result,
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="activityLog">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="activityRecords"
+        onClick={() => {
+          if (!open && !busy) {
+            setPage(null);
+            void load();
+          }
+          setOpen(!open);
+        }}
+      >
+        <History /> Activity log <ChevronRight />
+      </button>
+      <div id="activityRecords" hidden={!open} aria-busy={busy}>
+        <p>Recent changes to drives and colleges you own.</p>
+        {page?.events.length === 0 && <p>No changes recorded yet.</p>}
+        {page?.events.map((event) => (
+          <article key={event.id}>
+            <strong>{event.action}</strong> · {event.target}
+            {event.detail && <div>{event.detail}</div>}
+            <small>
+              {event.actor === 'Student' ? 'Student' : '@' + event.actor} ·{' '}
+              <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString()}</time> ·
+              v{event.version}
+            </small>
+          </article>
+        ))}
+        {busy && <p role="status">Loading activity…</p>}
+        {error && <p role="alert">{error}</p>}
+        {!busy && (error || page?.nextCursor) && (
+          <button type="button" onClick={() => load(page?.nextCursor ?? undefined)}>
+            {error ? 'Try again' : 'Show older changes'}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function DrivePanel({ workspace, drive }: WorkspaceProps) {
   const [list, setList] = useState<DriveSummary[]>([]);
   const [selected, setSelected] = useState<DriveSummary | null>(null);
@@ -592,6 +657,7 @@ export function DrivePanel({ workspace, drive }: WorkspaceProps) {
           Sign out
         </button>
       </div>
+      <ActivityLog workspace={workspace} />
       <div className="driveList">
         {list.map((d) => (
           <div key={d.id} className="driveRow">

@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      APP_PASSWORD: ${SLOTMATCH_DB_PASSWORD:?Set SLOTMATCH_DB_PASSWORD to a random hex string}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/01-slotmatch.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "slotmatch", "-d", "slotmatch"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://slotmatch:${SLOTMATCH_DB_PASSWORD}@db:5432/slotmatch
+    ports:
+      - "127.0.0.1:${SLOTMATCH_PORT:-4211}:4210"
+
+volumes:
+  postgres-data:

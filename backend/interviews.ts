@@ -4,6 +4,7 @@ import type { LiveAction, LiveInterview, Schedule, Timetable } from '../shared.t
 import { sameInterview } from '../schedule.ts';
 import { requireInput as check } from '../runtime.ts';
 import { httpError } from './drives.ts';
+import { auditDrive } from './audit.ts';
 
 export const liveFields = { liveId: true, phase: true, checkedIn: true, delay: true } as const;
 
@@ -167,6 +168,20 @@ export async function changeInterview(
       data: next,
     });
     if (!changed.count) throw stale();
+    const labels = {
+      'check-in': 'Student checked in',
+      delay: 'Delay updated',
+      start: 'Interview started',
+      complete: 'Interview completed',
+      reset: 'Interview reset',
+    } as const;
+    await auditDrive(
+      tx,
+      driveId,
+      user.id,
+      labels[action],
+      action === 'delay' ? next.delay + ' min' : '',
+    );
     return { driveId, collegeId, studentId, next };
   });
 }

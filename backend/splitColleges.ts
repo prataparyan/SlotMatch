@@ -21,6 +21,7 @@ const models = [
   'mentor',
   'slot',
   'assignment',
+  'auditEvent',
 ] as const;
 
 async function readTables(db: Prisma.TransactionClient) {
@@ -35,6 +36,7 @@ async function readTables(db: Prisma.TransactionClient) {
     mentor: await db.mentor.findMany(),
     slot: await db.slot.findMany(),
     assignment: await db.assignment.findMany(),
+    auditEvent: await db.auditEvent.findMany(),
   };
 }
 type Tables = Awaited<ReturnType<typeof readTables>>;
@@ -84,6 +86,13 @@ function selectCampus(data: Tables, code: string, owner: User): Tables {
     mentor: byDrive(data.mentor),
     slot: byDrive(data.slot),
     assignment: byDrive(data.assignment),
+    auditEvent: data.auditEvent
+      .filter((event) => (event.collegeId ? event.collegeId === college.id : code === 'JIIT-NOIDA'))
+      .map((event) => ({
+        ...event,
+        ownerId: owner.id,
+        actorId: event.actorId === event.ownerId ? owner.id : event.actorId,
+      })),
   };
 }
 
@@ -101,6 +110,7 @@ async function copyAndCheck(client: PrismaClient, rows: Tables) {
       if (rows.mentor.length) await tx.mentor.createMany({ data: rows.mentor });
       if (rows.slot.length) await tx.slot.createMany({ data: rows.slot });
       if (rows.assignment.length) await tx.assignment.createMany({ data: rows.assignment });
+      if (rows.auditEvent.length) await tx.auditEvent.createMany({ data: rows.auditEvent });
       const copied = await readTables(tx);
       for (const model of models) {
         if (!isDeepStrictEqual(sort(copied[model]), sort(rows[model])))

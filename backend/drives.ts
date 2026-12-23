@@ -7,6 +7,7 @@ import { slotStart } from '../shared.ts';
 import { bookings, Calendar } from './calendar.ts';
 import { recommendCapacity } from './capacity.ts';
 import { liveFields, progress, retainProgress } from './interviews.ts';
+import { auditDrive, coverage } from './audit.ts';
 
 type Tx = Prisma.TransactionClient;
 type Prepared = Awaited<ReturnType<typeof prepareDrive>>;
@@ -146,27 +147,24 @@ export const getDrive = (db: PrismaClient, id: string, userId: string) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
 
 export async function liveInterviews(db: PrismaClient, id: string, userId: string) {
-  const drive = await db.drive.findFirst({
-    relationLoadStrategy: 'join',
-    where: { id, ...readable(userId) },
-    select: {
-      version: true,
-      students: {
-        select: {
-          id: true,
-          assignments: {
-            where: { strategy: 'optimized' },
-            select: liveFields,
-          },
-        },
-      },
-    },
-  });
-  if (!drive) throw httpError(404, 'Drive unavailable.');
+  // Read the version, permissions and optimized assignments in one snapshot.
+  // The left join keeps a readable empty drive distinct from an inaccessible one.
+  type Status = Pick<import('@prisma/client').Assignment, 'studentId' | keyof typeof liveFields>;
+  const rows = await db.$queryRaw<({ version: number } & (Status | { studentId: null }))[]>`
+    SELECT d.version, a."studentId", a."liveId", a.phase, a."checkedIn", a.delay
+    FROM "Drive" d
+    LEFT JOIN "Assignment" a ON a."driveId" = d.id AND a.strategy = 'optimized'
+    WHERE d.id = ${id}::uuid AND (
+      d."ownerId" = ${userId}::uuid OR EXISTS (
+        SELECT 1 FROM "Membership" m WHERE m."driveId" = d.id AND m."userId" = ${userId}::uuid
+      )
+    )
+    ORDER BY a."studentId"`;
+  if (!rows.length) throw httpError(404, 'Drive unavailable.');
   return {
-    version: drive.version,
-    live: drive.students.flatMap((s) =>
-      s.assignments.map((a) => ({ studentId: s.id, ...progress(a) })),
+    version: rows[0].version,
+    live: rows.flatMap((row) =>
+      row.studentId === null ? [] : [{ studentId: row.studentId, ...progress(row) }],
     ),
   };
 }
@@ -270,6 +268,7 @@ export async function createDrive(tx: Tx, ownerId: string, prepared: Prepared) {
   const { name, sample, result } = prepared;
   const { id } = await tx.drive.create({ data: { name, sample, ownerId, edges: result.edges } });
   await insertRoster(tx, id, prepared);
+  await auditDrive(tx, id, ownerId, 'Drive created', coverage(prepared));
   return read(tx, id, ownerId);
 }
 
@@ -354,6 +353,7 @@ export async function updateDrive(db: PrismaClient, id: string, userId: string, 
       await tx.student.deleteMany({ where: { driveId: id } });
       await tx.mentor.deleteMany({ where: { driveId: id } });
       await insertRoster(tx, id, prepared, logins, progress);
+      await auditDrive(tx, id, userId, 'Schedule saved', coverage(prepared));
       return read(tx, id, userId);
     },
     { timeout: 20000 },
@@ -397,6 +397,7 @@ export async function deleteDrive(db: PrismaClient, id: string, ownerId: string,
       if (!college.count) throw denied();
     }
     // Foreign keys cascade to applications, memberships, students, mentors, slots and assignments.
+    await auditDrive(tx, id, ownerId, 'Drive deleted');
     const deleted = await tx.drive.deleteMany({ where: { id, ownerId, version } });
     if (!deleted.count) throw conflict();
     if (!drive.company && drive.students.length) {
@@ -450,6 +451,13 @@ export async function shareDrive(
         create: { ...pair, role },
         update: { role },
       });
+    await auditDrive(
+      tx,
+      id,
+      userId,
+      'Access changed',
+      '@' + username + ' · ' + (role === 'REMOVE' ? 'Removed' : role.toLowerCase()),
+    );
     return read(tx, id, userId);
   });
 }

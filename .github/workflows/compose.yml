@@ -1,0 +1,24 @@
+name: Container smoke test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start a clean deployment
+        run: |
+          echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "SLOTMATCH_DB_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - run: docker compose up --build --wait --wait-timeout 150
+      - name: Check the frontend, API, PostgreSQL and native solver
+        run: |
+          curl -fsS http://127.0.0.1:4211/ > /dev/null
+          curl -fsS http://127.0.0.1:4211/api/openapi.json > /dev/null
+          curl -fsS -H 'Content-Type: application/json' \
+            -d "{\"username\":\"smoke\",\"password\":\"$(openssl rand -hex 20)\"}" \
+            http://127.0.0.1:4211/api/register
+      - if: always()
+        run: docker compose down --volumes

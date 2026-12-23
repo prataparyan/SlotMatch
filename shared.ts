@@ -99,6 +99,21 @@ export interface DriveInput extends Timetable {
   name: string;
   sample?: boolean;
 }
+
+export interface AuditPage {
+  events: {
+    id: string;
+    actor: string;
+    target: string;
+    action: string;
+    detail: string;
+    driveId: string | null;
+    collegeId: string | null;
+    version: number;
+    createdAt: string;
+  }[];
+  nextCursor: string | null;
+}
 export interface Campus {
   code: string;
   name: string;

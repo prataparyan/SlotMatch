@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { requireInput as check } from '../runtime.ts';
 import { hashPassword } from './auth.ts';
 import { httpError } from './drives.ts';
+import { auditDrive } from './audit.ts';
 import { liveFields, progress } from './interviews.ts';
 
 // Resolve the roster row from the authenticated user, never from a client-supplied student ID.
@@ -73,6 +74,7 @@ export async function changeStudentLogin(
       check(student.loginId, 'This student has no active login.');
       // Only generated student accounts are eligible. Session deletion cascades.
       await tx.user.delete({ where: { id: student.loginId, studentOnly: true } });
+      await auditDrive(tx, driveId, ownerId, 'Student login revoked');
       return { version: version + 1, username: null };
     }
     check(!student.loginId, 'This student already has a login.');
@@ -82,6 +84,7 @@ export async function changeStudentLogin(
       select: { id: true },
     });
     await tx.student.update({ where, data: { loginId: user.id } });
+    await auditDrive(tx, driveId, ownerId, 'Student login issued');
     return { version: version + 1, username, password: password! };
   });
 }
