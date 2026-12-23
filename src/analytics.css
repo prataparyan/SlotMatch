@@ -1,0 +1,543 @@
+.campusHeading:has(.compare) > div:first-child {
+  flex: 1 1 440px;
+}
+.analyticsPage {
+  --teal: #087e6b;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.analyticsPage h1 {
+  margin: 6px 0;
+}
+.analyticsPage h2,
+.analyticsScore span,
+.analyticsKey,
+.analyticsKey span,
+.analyticsControls,
+.reportHeading,
+.analyticsFilters,
+.barNumbers,
+.utilization,
+.analyticsHelp summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.reportHeading,
+.analyticsControls,
+.barNumbers {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.reportHeading > div,
+.analyticsPage .panel,
+.analyticsPage .tabs,
+.analyticsFilters {
+  min-width: 0;
+}
+.analyticsPage h2 {
+  font-size: 18px;
+}
+.analyticsPage h2 svg {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
+}
+.analyticsPage p,
+.analyticsPage small,
+.analyticsKey,
+.analyticsHelp {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.analyticsPage small {
+  display: block;
+  font-size: 13px;
+}
+.analyticsPage p {
+  overflow-wrap: anywhere;
+}
+.analyticsPage .reportHeading > div > p {
+  margin-top: 5px;
+}
+.analyticsControls {
+  gap: 14px;
+}
+.analyticsControls .tabs {
+  background: #ebeef7;
+}
+.analyticsFilters select {
+  max-width: min(24vw, 270px);
+}
+.analyticsPage select {
+  font: inherit;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #dfe2ec;
+  border-radius: 9px;
+  padding: 9px 12px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.analyticsPage select:focus-visible {
+  outline: 3px solid #afaafa;
+  outline-offset: 1px;
+}
+.analyticsScores,
+.analyticsCharts,
+.analyticsMeasures,
+.comparisonPickers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.analyticsScores {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+}
+.analyticsScore {
+  padding: 21px 24px;
+}
+.analyticsScore + .analyticsScore {
+  border-left: 1px solid var(--line);
+}
+.analyticsScore span {
+  color: #555f79;
+  font-weight: 600;
+}
+.analyticsScore svg {
+  color: var(--accent);
+}
+.analyticsScore strong {
+  display: block;
+  font: 700 33px 'Space Grotesk Variable';
+  letter-spacing: -1.2px;
+  margin: 8px 0 2px;
+}
+.analyticsScore:first-child {
+  color: white;
+  background: linear-gradient(128deg, #5141d7, #7264f5);
+}
+.analyticsScore:first-child :is(small, span, svg) {
+  color: #f3f1ff;
+}
+.analyticsScore:last-child svg,
+.analyticsChart p strong {
+  color: var(--teal);
+}
+.analyticsChart,
+.analyticsCapacity,
+.driveComparison,
+.reportEmpty {
+  padding: 22px 24px;
+}
+.analyticsKey,
+.analyticsChart p,
+.driveComparison p {
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+.analyticsKey {
+  gap: 16px;
+}
+.analyticsKey span {
+  gap: 6px;
+}
+.analyticsKey span:before {
+  content: '';
+  background: #d9d5ff;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.analyticsKey span + span:before {
+  background: var(--accent);
+}
+.companyBars {
+  display: grid;
+  gap: 18px;
+  max-height: 230px;
+  overflow: auto;
+  margin-top: 20px;
+}
+.companyBars strong,
+.analyticsTable td,
+.driveComparison th {
+  overflow-wrap: anywhere;
+}
+.companyBars .barNumbers span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.companyBars .barNumbers b {
+  color: #5143c7;
+  font-weight: 600;
+}
+.companyTrack,
+.analyticsMeter {
+  background: #f2f3fa;
+  overflow: hidden;
+  border-radius: 8px;
+  position: relative;
+  height: 10px;
+  margin-top: 7px;
+}
+.companyTrack div,
+.analyticsMeter span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  border-radius: 8px;
+  background: #d9d5ff;
+}
+.companyTrack div + div,
+.analyticsMeter span {
+  background: var(--accent);
+}
+.hourScroll {
+  overflow-x: auto;
+  margin-top: 15px;
+}
+.hourBars {
+  display: flex;
+  gap: 8px;
+  justify-content: safe center;
+}
+.hourBars > div {
+  flex: 1 0 42px;
+  text-align: center;
+  max-width: 82px;
+}
+.hourBars > div > div {
+  height: 115px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+  padding-top: 24px;
+  background: repeating-linear-gradient(to top, transparent 0 29px, #f2f3f9 29px 30px);
+}
+.hourBars span {
+  background: #a49af7;
+  border-radius: 5px 5px 0 0;
+  flex: none;
+  width: 64%;
+  max-width: 42px;
+}
+.hourBars strong {
+  padding-bottom: 4px;
+  font-size: 13px;
+}
+.hourBars .isPeak span {
+  background: #0b9984;
+}
+.hourBars .isPeak strong {
+  color: var(--teal);
+}
+.hourBars small {
+  font-size: 12px;
+  padding-top: 7px;
+  white-space: nowrap;
+}
+.analyticsMeasures {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 22px 0;
+}
+.analyticsMeasures > div {
+  padding: 0 24px;
+  font-weight: 600;
+}
+.analyticsMeasures > div + div {
+  border-left: 1px solid var(--line);
+}
+.analyticsMeasures strong {
+  font-size: 18px;
+}
+.analyticsMeasures small {
+  font-weight: 400;
+}
+.analyticsMeter {
+  height: 7px;
+  margin: 12px 0 9px;
+}
+.analyticsMeasures > div:nth-child(2) span,
+.utilization span {
+  background: #099780;
+}
+.analyticsMeasures > div:nth-child(3) span {
+  background: #df8b28;
+}
+.analyticsChoice {
+  font-weight: 600;
+  font-size: 13px;
+  color: #525b76;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.analyticsCapacity .analyticsChoice {
+  margin-top: 16px;
+  max-width: 475px;
+}
+.slotAdvice {
+  margin-top: 14px;
+  display: grid;
+  gap: 7px;
+}
+.slotAdvice strong {
+  font-size: 20px;
+  color: var(--accent);
+}
+.slotAdvice ul {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  max-height: 135px;
+  overflow: auto;
+}
+.slotAdvice li {
+  background: #f0eeff;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  color: #493ab5;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.analyticsTable h2,
+.analyticsTable p {
+  padding: 19px 24px;
+}
+.analyticsTable p {
+  padding-top: 0;
+}
+.analyticsPage .hscroll {
+  max-height: 395px;
+}
+.analyticsPage .driveComparison .hscroll {
+  max-height: none;
+}
+.analyticsPage :is(th, td) {
+  padding: 13px 20px;
+}
+.analyticsTable table {
+  min-width: 820px;
+}
+.analyticsTable td {
+  max-width: 240px;
+}
+.analyticsTable th {
+  white-space: nowrap;
+}
+.utilization {
+  font-weight: 600;
+  min-width: 125px;
+}
+.utilization .analyticsMeter {
+  flex: 1;
+  margin: 0;
+}
+.comparisonPickers {
+  margin: 18px 0;
+}
+.driveComparison table {
+  min-width: 620px;
+  table-layout: fixed;
+}
+.driveComparison th:last-child {
+  width: 115px;
+}
+.driveComparison td:last-child {
+  color: #4c40b8;
+  background: #f7f6ff;
+}
+.analyticsHelp {
+  padding: 3px 0 12px;
+  font-size: 13px;
+}
+.analyticsHelp summary {
+  font-weight: 650;
+  color: #525b76;
+  cursor: pointer;
+  width: fit-content;
+}
+.analyticsHelp p {
+  max-width: 92ch;
+  margin: 10px 0;
+}
+@media (max-width: 980px) {
+  .analyticsScores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analyticsScore:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .analyticsScore:nth-child(3) {
+    border-left: 0;
+  }
+  .analyticsMeasures > div {
+    padding: 0 16px;
+  }
+  .analyticsPage .analyticsControls {
+    align-items: stretch;
+  }
+}
+@media (max-width: 780px) {
+  .analyticsPage {
+    gap: 13px;
+    margin-top: 18px;
+  }
+  .analyticsPage .reportHeading {
+    gap: 14px;
+  }
+  .analyticsFilters {
+    width: 100%;
+  }
+  .analyticsFilters select {
+    width: 50%;
+    max-width: none;
+  }
+  .analyticsCharts,
+  .analyticsMeasures,
+  .comparisonPickers {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+  }
+  .analyticsScore,
+  .analyticsChart,
+  .analyticsCapacity,
+  .driveComparison,
+  .reportEmpty {
+    padding: 16px;
+  }
+  .analyticsScore strong {
+    font-size: 27px;
+  }
+  .analyticsMeasures {
+    padding: 16px 0;
+  }
+  .analyticsMeasures > div + div {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 13px;
+  }
+  .analyticsTable h2,
+  .analyticsTable p {
+    padding-left: 16px;
+  }
+  .analyticsPage :is(th, td) {
+    padding: 11px 14px;
+  }
+  .driveComparison table {
+    min-width: 540px;
+  }
+  .driveComparison th:last-child {
+    width: 95px;
+  }
+  .analyticsPage .tabs {
+    width: 100%;
+  }
+  .analyticsPage .tabs button {
+    flex: 1;
+  }
+  .analyticsChart h2,
+  .analyticsPage h2 {
+    font-size: 17px;
+  }
+}
+@media (max-width: 480px) {
+  .analyticsScore {
+    padding: 14px 12px;
+  }
+  .analyticsScore span {
+    font-size: 13px;
+    gap: 6px;
+    align-items: flex-start;
+    min-height: 34px;
+  }
+  .analyticsScore small {
+    font-size: 12px;
+  }
+  .analyticsPage .tabs button {
+    padding: 8px 6px;
+  }
+  .analyticsPage .actions button {
+    gap: 5px;
+  }
+  .analyticsPage .barNumbers {
+    gap: 4px;
+  }
+  .analyticsFilters select {
+    padding: 9px 6px;
+  }
+}
+@media (max-width: 700px) {
+  .analyticsTable table {
+    display: block;
+    min-width: 0;
+  }
+  .analyticsTable thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .analyticsTable tbody {
+    display: block;
+  }
+  .analyticsTable tr {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 1fr;
+    gap: 6px;
+    padding: 15px;
+    border-top: 1px solid var(--line);
+  }
+  .analyticsTable td {
+    display: block;
+    padding: 0;
+    border: 0;
+    max-width: none;
+  }
+  .analyticsTable td:not([data-label]) {
+    grid-column: 1/-1;
+  }
+  .analyticsTable td:nth-child(2) {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  .analyticsTable td[data-label]:before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 2px;
+  }
+  .driveComparison table {
+    min-width: 0;
+    font-size: 12px;
+  }
+  .driveComparison :is(th, td) {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    padding: 10px 4px;
+  }
+  .driveComparison th:first-child {
+    width: 32%;
+  }
+  .driveComparison th:last-child {
+    width: 23%;
+  }
+  .driveComparison th small {
+    font-size: 11px;
+  }
+}

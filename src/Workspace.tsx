@@ -231,6 +231,7 @@ export function Workspace({
   const [changed, setChanged] = useState(false),
     [old, setOld] = useState(legacy);
   const [generation, key] = useState(0);
+  const [refreshRevision, refreshReports] = useState(0);
   const [deleted, setDeleted] = useState('');
   const [notice, setNotice] = useState('');
   const requestId = useRef(0);
@@ -319,6 +320,8 @@ export function Workspace({
       setAccount(session);
       return;
     }
+    // College reports include changes outside the currently open drive.
+    refreshReports((n) => n + 1);
     if (!drive) {
       if (session.drives.length) await connect();
       return;
@@ -424,6 +427,7 @@ export function Workspace({
   }
   const controls: WorkspaceActions = {
     online,
+    refreshRevision,
     interview,
     isolated,
     username: account.username,

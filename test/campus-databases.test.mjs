@@ -126,6 +126,7 @@ test(
       for (const b of loggedIn)
         if (a !== b) {
           await fetchApi('campuses/' + b.id, undefined, a.cookie, 403);
+          await fetchApi('campuses/' + b.id + '/analytics', undefined, a.cookie, 403);
           await fetchApi('drives/' + b.drive, undefined, a.cookie, 404);
           await fetchApi('drives/' + b.drive, { version: 1 }, a.cookie, 403, 'DELETE');
           const spoof = a.cookie.replace(a.code, b.code);

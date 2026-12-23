@@ -55,6 +55,26 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
   const companyPath = 'drives/' + company.id;
   const row = exampleRoster[19];
   await t.test(
+    'college analytics use the owner’s college, count each application once and exclude standalone drives',
+    async () => {
+      await client()(path + '/analytics', undefined, 401);
+      await other(path + '/analytics', undefined, 403);
+      const report = await owner(path + '/analytics');
+      assert.deepEqual([report.roster, report.eligible, report.drives.length], [100, 90, 2]);
+      const a = report.drives.find((d) => d.id === company.id);
+      assert.deepEqual(
+        [a.applications, a.shortlisted, a.scheduled, a.completed, a.cancelled, a.active],
+        [50, 45, 45, 0, 0, 45],
+      );
+      assert.equal(a.interviewers.length, 5);
+      assert.deepEqual(a.hours[0], { hour: 9, scheduled: 10 });
+      const b = report.drives.find((d) => d.fixed);
+      assert.deepEqual([b.applications, b.shortlisted, b.scheduled], [3, 2, 2]);
+      assert(!JSON.stringify(report).includes('Aryan'));
+      assert(!JSON.stringify(report).includes('@example.invalid'));
+    },
+  );
+  await t.test(
     '100 students, 90 eligible, 50 applications, 45 shortlisted and scheduled before signup',
     async () => {
       assert.equal(college.students.length, 100);
@@ -90,6 +110,7 @@ test('College registration and placements', { timeout: 90000 }, async (t) => {
       assert(me.placements.every((p) => p.status === 'SCHEDULED'));
       assert(!JSON.stringify(me).includes('example.invalid'));
       await student('campuses', undefined, 403);
+      await student(path + '/analytics', undefined, 403);
       await student(companyPath, undefined, 403);
       await student(companyPath + '/capacity', undefined, 403);
       await student('logout', {});

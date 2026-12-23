@@ -67,6 +67,27 @@ The [multi-stage image](Dockerfile) builds the React app and C++17 solver, then 
 
 ![College placements and roster](docs/college.png)
 
+### Placement analytics
+
+As the college owner, open **College → Analytics**. Select a company or individual drive to narrow the charts and **Export CSV**. Eligibility always refers to the current campus roster. An applicant who applies to three drives contributes three applications. The charts combine counts before calculating percentages, so large and small drives have the correct weight.
+
+![Placement analytics with synthetic applications, interview hours and capacity recommendations](docs/analytics.png)
+
+| Metric | Calculation |
+| --- | --- |
+| Shortlisting rate | Shortlisted applications divided by all applications |
+| Scheduling efficiency | Scheduled interviews divided by shortlisted applications |
+| Interview completion | Interviews marked completed divided by scheduled interviews |
+| Interviewer utilization | Booked slots divided by active slots, with individual results per drive |
+| Cancellation rate | Currently inactive slots divided by all saved slots. Restoring a slot clears its cancellation |
+| Peak hours | Number of published bookings by start hour across all selected interview days. Ties are shown together |
+
+A dash indicates that the denominator is zero. Only the optimized timetable counts toward bookings. For **Additional slots required**, select a waitlisted drive to run the existing capacity planner. It separates extra staffing from rematching opportunities, availability conflicts and scheduling limits. Open the timetable to simulate and confirm changes.
+
+Use **Compare drives** to compare any two saved company drives, ordered by interview date. Changes in rates are in percentage points. Each drive contributes its latest saved state. Previous sheet revisions and deleted drives are excluded. Keep past drives if you need them for comparisons.
+
+The [analytics endpoint](backend/analytics.ts) checks ownership and reads roster, application and interview counts in one PostgreSQL snapshot. The report excludes student identities. [Tests](test/analytics.test.mjs) cover repeated applicants, multiday interviews, tied peaks, conflicting availability, cancelled slots and live completions.
+
 ### Three independent demo colleges
 
 Student registration uses college rosters. Importing a standalone timetable does not create a college. To install the three examples on a new demo database, create an organizer account, stop the local server, then run `npm run setup:colleges -- your_username` and `npm start`. Use your existing organizer username. Setup adds missing campuses in one transaction and preserves existing rosters and claimed accounts.
@@ -274,13 +295,14 @@ For a roster of N students, keeping the same date, mentor, time and topic costs 
 
 ### API and CLI
 
-Open [Swagger UI](http://localhost:4210/api/docs) in the same browser and hostname as your signed-in account. For Docker use [port 4211](http://127.0.0.1:4211/api/docs). Try **GET /session → Try it out → Execute** first. Writes affect the connected database. The UI serves its assets locally and uses the browser's session cookie. The [OpenAPI JSON](http://localhost:4210/api/openapi.json) describes 31 HTTP operations. Socket.IO events are described under **Live connections**.
+Open [Swagger UI](http://localhost:4210/api/docs) in the same browser and hostname as your signed-in account. For Docker use [port 4211](http://127.0.0.1:4211/api/docs). Try **GET /session → Try it out → Execute** first. Writes affect the connected database. The UI serves its assets locally and uses the browser's session cookie. The [OpenAPI JSON](http://localhost:4210/api/openapi.json) describes 32 HTTP operations. Socket.IO events are described under **Live connections**.
 
 Register or sign in via `POST /api/register` or `POST /api/login` with a JSON username and password. Send the session cookie on subsequent requests. Use `GET /api/session` to list accessible drives and `POST /api/logout` with an empty JSON object to sign out.
 
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/audit` | Page through owned resources' activity. Pass the returned `nextCursor` as `?cursor=…` to read older entries |
+| `GET /api/campuses/:id/analytics` | As the college owner, read eligibility and grouped counts by company drive, interviewer and hour |
 | `POST /api/lab` | As an organizer, send a slot count and one list of one-based slot numbers per student, e.g. `{"slots":2,"options":[[1,2],[1]]}`. Returns both event traces and timings in nanoseconds. |
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |

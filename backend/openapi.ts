@@ -18,6 +18,7 @@ const details = { college: str, enrollmentId: str, name: str };
 const timetable = { students: array(ref('Student')), slots: array(ref('Slot')) };
 const drive = { name: str, ...timetable, sample: bool };
 const locks = { lockedIds: array(str), calendarVersion: version };
+const slotCounts = { active: int, cancelled: int, scheduled: int, completed: int };
 const rows = { type: 'array', items: ref('SheetRow'), maxItems: 2000 };
 const plan = object({
   matches: array(object({ student: str, slot: str })),
@@ -133,6 +134,29 @@ const schemas = {
   }),
   Directory: array(object({ code: str, name: str })),
   Campuses: array(object({ id: uuid, code: str, name: str })),
+  Analytics: object({
+    version,
+    roster: int,
+    eligible: int,
+    drives: array(
+      object({
+        id: uuid,
+        name: str,
+        company: str,
+        version,
+        fixed: bool,
+        date: { ...date, nullable: true },
+        lastDate: { ...date, nullable: true },
+        running: int,
+        applications: int,
+        shortlisted: int,
+        greedy: int,
+        ...slotCounts,
+        interviewers: array(object({ mentor: str, ...slotCounts })),
+        hours: array(object({ hour: { ...int, minimum: 0, maximum: 23 }, scheduled: int })),
+      }),
+    ),
+  }),
   SheetRow: {
     type: 'object',
     additionalProperties: str,
@@ -386,6 +410,13 @@ route(
   201,
 );
 route('get', '/campuses/{id}', 'Colleges', 'Read the college roster and drives', 'College');
+route(
+  'get',
+  '/campuses/{id}/analytics',
+  'Colleges',
+  'Read owner-only placement counts by drive, interviewer and start hour',
+  'Analytics',
+);
 route(
   'get',
   '/campuses/{id}/examples/{kind}',

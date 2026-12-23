@@ -33,7 +33,8 @@ test('OpenAPI validates, covers every business route and uses local Swagger asse
   const spec = await (await request('openapi.json')).json();
   assert.equal(spec.components.securitySchemes.session.name, 'slotmatch_session');
   assert.deepEqual(spec.servers, [{ url: '/api' }]);
-  assert.equal(Object.values(spec.paths).flatMap((path) => Object.keys(path)).length, 31);
+  assert.equal(Object.values(spec.paths).flatMap((path) => Object.keys(path)).length, 32);
+  assert(spec.paths['/campuses/{id}/analytics'].get);
   assert.deepEqual(spec.paths['/login'].post.security, []);
   assert.equal(spec.paths['/audit'].get.parameters[0].name, 'cursor');
   await SwaggerParser.validate(spec);

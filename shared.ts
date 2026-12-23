@@ -157,6 +157,33 @@ export interface CapacityPlan {
 export interface CollegeSummary extends Campus {
   id: string;
 }
+export interface SlotCounts {
+  active: number;
+  cancelled: number;
+  scheduled: number;
+  completed: number;
+}
+export interface DriveAnalytics extends SlotCounts {
+  id: string;
+  name: string;
+  company: string;
+  version: number;
+  fixed: boolean;
+  date: string | null;
+  lastDate: string | null;
+  running: number;
+  applications: number;
+  shortlisted: number;
+  greedy: number;
+  interviewers: (SlotCounts & { mentor: string })[];
+  hours: { hour: number; scheduled: number }[];
+}
+export interface CollegeAnalytics {
+  version: number;
+  roster: number;
+  eligible: number;
+  drives: DriveAnalytics[];
+}
 export interface Enrollment {
   id: string;
   name: string;

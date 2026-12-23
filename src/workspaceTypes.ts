@@ -19,6 +19,7 @@ export type Submit = React.FormEvent<HTMLFormElement>;
 export type Action = () => void | Promise<unknown>;
 export interface WorkspaceActions extends StudentActions {
   isolated: boolean;
+  refreshRevision: number;
   username: string;
   changed: boolean;
   old: DriveInput | null;

@@ -14,6 +14,7 @@ import type { WorkspaceActions, Action } from './workspaceTypes.ts';
 import React, { useEffect, useState } from 'react';
 import {
   GraduationCap,
+  ChartColumnIncreasing,
   Plus,
   Upload,
   Download,
@@ -34,6 +35,7 @@ import { Status, dayLabel } from './CampusStudent.tsx';
 import { clock } from './data.ts';
 import { RescheduleDialog, type Review } from './RescheduleDialog.tsx';
 import { CollegeCalendar } from './CalendarCheck.tsx';
+import { PlacementAnalytics } from './PlacementAnalytics.tsx';
 import {
   exampleRoster,
   exampleApplications,
@@ -352,7 +354,7 @@ export function College({
   const [busy, setBusy] = useState(true),
     [review, setReview] = useState<Review | null>(null),
     [error, setError] = useState('');
-  const [mode, setMode] = useState<ImportMode | 'dashboard' | 'loading'>('loading'),
+  const [mode, setMode] = useState<ImportMode | 'dashboard' | 'analytics' | 'loading'>('loading'),
     [driveId, select] = useState('');
   const [search, changeSearch] = useState(''),
     [filter, changeFilter] = useState('ALL');
@@ -501,6 +503,20 @@ export function College({
     );
   if (workspace.isolated && !college)
     return <div className="empty">Only your college owner can manage rosters and companies.</div>;
+  if (mode === 'analytics') {
+    if (!college) return <div className="empty">Choose a college to view analytics.</div>;
+    return (
+      <PlacementAnalytics
+        key={college.id}
+        college={college}
+        workspace={workspace}
+        back={() => {
+          setMode('dashboard');
+          void load();
+        }}
+      />
+    );
+  }
   if (mode !== 'dashboard')
     return (
       <>
@@ -591,6 +607,9 @@ export function College({
         <div className="actions">
           <button aria-label="Refresh college" disabled={busy} onClick={load}>
             <RefreshCw />
+          </button>
+          <button className="compare" disabled={busy} onClick={() => setMode('analytics')}>
+            <ChartColumnIncreasing /> Analytics
           </button>
           <button disabled={busy} onClick={() => setMode('roster')}>
             <Upload />

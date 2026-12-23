@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { auditCollege, auditDrive, coverage } from './audit.ts';
+import { placementAnalytics } from './analytics.ts';
 import type { Router } from 'express';
 import type { Campus, CollegeDetails, Student, Slot, SheetRow } from '../shared.ts';
 import { randomBytes } from 'node:crypto';
@@ -440,6 +441,9 @@ export function installColleges(app: Router, db: PrismaClient, live: LiveChannel
   );
   app.get('/api/campuses/:id', async (req, res) =>
     res.json(await getCollege(db, req.user.id, req.params.id)),
+  );
+  app.get('/api/campuses/:id/analytics', async (req, res) =>
+    res.json(await placementAnalytics(db, req.user.id, req.params.id)),
   );
   app.get('/api/campuses/:id/examples/:kind', async (req, res) => {
     const college = await db.college.findFirst({
