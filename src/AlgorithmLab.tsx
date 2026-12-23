@@ -17,7 +17,8 @@ import {
 import { errorMessage, type LabGraph, type LabResult, type Strategy } from '../shared.ts';
 import { algorithms, count, examples, names, playback, times, type Frame } from './labModel.ts';
 import { MatchingGraph } from './LabGraph.tsx';
-import { api, useDialog } from './utils.ts';
+import { useDialog } from './utils.ts';
+import type { WorkspaceActions } from './workspaceTypes.ts';
 import './lab.css';
 
 const strategies: Strategy[] = ['greedy', 'optimized'];
@@ -418,13 +419,15 @@ function Player({ graph, result, editing }: SimulationProps & { result: LabResul
   );
 }
 
-function Simulation({ graph, editing }: SimulationProps) {
+type LabProps = { request: WorkspaceActions['campus'] };
+
+function Simulation({ graph, editing, request }: SimulationProps & LabProps) {
   const [result, setResult] = useState<LabResult>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
   useEffect(() => {
     let current = true;
-    api<LabResult>('lab', 'POST', graph)
+    request<LabResult>('lab', 'POST', graph)
       .then((data) => {
         if (current) setResult(data);
       })
@@ -458,7 +461,7 @@ function Simulation({ graph, editing }: SimulationProps) {
   );
 }
 
-export function AlgorithmLab() {
+export function AlgorithmLab({ request }: LabProps) {
   const [example, select] = useState(0);
   const [custom, setCustom] = useState<LabGraph>();
   const [editing, edit] = useState(false);
@@ -488,7 +491,12 @@ export function AlgorithmLab() {
           </button>
         </div>
       </div>
-      <Simulation key={example + '-' + JSON.stringify(graph)} graph={graph} editing={editing} />
+      <Simulation
+        key={example + '-' + JSON.stringify(graph)}
+        graph={graph}
+        editing={editing}
+        request={request}
+      />
       {editing && (
         <GraphEditor
           graph={graph}

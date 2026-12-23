@@ -10,7 +10,6 @@ import {
 import type { WorkspaceActions, Submit } from './workspaceTypes.ts';
 import type { LucideIcon } from 'lucide-react';
 import React, { useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import {
   CalendarDays,
   GraduationCap,
@@ -21,6 +20,7 @@ import {
   FolderOpen,
   UsersRound,
   RefreshCw,
+  RotateCcw,
   CloudCheck,
   Upload,
   Download,
@@ -44,7 +44,8 @@ import '@fontsource-variable/space-grotesk';
 import { useDialog, csv } from './utils.ts';
 import { StudentLoginPanel } from './Student.tsx';
 import { RescheduleDialog, type Review } from './RescheduleDialog.tsx';
-import { Workspace, DrivePanel, SharePanel } from './Workspace.tsx';
+import { DrivePanel, SharePanel } from './Workspace.tsx';
+import { PlacementAnalytics } from './PlacementAnalytics.tsx';
 import { times, clock, initials, topics, loadDriveSheets } from './data.ts';
 import './style.css';
 
@@ -107,7 +108,8 @@ function Dialog({
     </dialog>
   );
 }
-function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActions }) {
+export function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActions }) {
+  const demo = workspace.demoCollege;
   const editable = !!data && data.role !== 'VIEWER' && !data.fixed;
   const [page, go] = useState<Page>(data ? 'Schedule' : 'My drives'),
     [q, search] = useState(''),
@@ -343,7 +345,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 </td>
                 <td>
                   <div className="row">
-                    {!data?.company && data?.role === 'OWNER' && (
+                    {!demo && !data?.company && data?.role === 'OWNER' && (
                       <button
                         className={s.login ? 'icon hasLogin' : 'icon'}
                         aria-label={'Student login for ' + s.name}
@@ -389,11 +391,15 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
             {navigation.map(([p, Icon]) => (
               <button key={p} className={page === p ? 'current' : ''} onClick={() => changePage(p)}>
                 <Icon />
-                {p}
+                {demo && p === 'College' ? 'Analytics' : p}
               </button>
             ))}
           </div>
-          <div hidden={!data} className="status" title={'Signed in as @' + workspace.username}>
+          <div
+            hidden={!data || !!demo}
+            className="status"
+            title={'Signed in as @' + workspace.username}
+          >
             <CloudCheck />
             {busy
               ? kind === 'name'
@@ -416,15 +422,36 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
               <Undo2 />
             </button>
           )}
-          <button hidden={!data} className="picker" onClick={() => open('drives')}>
+          {demo && (
+            <button className="picker demoReset" onClick={() => window.location.reload()}>
+              <RotateCcw /> Reset demo
+            </button>
+          )}
+          <button hidden={!data || !!demo} className="picker" onClick={() => open('drives')}>
             <FolderOpen />
             My drives
           </button>
         </div>
       </nav>
       <main className="wrap">
+        {demo && (
+          <div className="demoBanner">
+            <span>
+              <strong>Interactive demo</strong> Synthetic data · Changes stay in this tab.
+            </span>
+            <a href="https://github.com/prataparyan/SlotMatch" target="_blank" rel="noreferrer">
+              View on GitHub
+            </a>
+          </div>
+        )}
         {page === 'Algorithm Lab' ? (
-          <AlgorithmLab />
+          <AlgorithmLab request={workspace.campus} />
+        ) : page === 'College' && demo ? (
+          <PlacementAnalytics
+            college={demo}
+            workspace={{ ...workspace, open: async () => changePage('Schedule') }}
+            back={() => changePage('Schedule')}
+          />
         ) : page === 'College' ? (
           <College
             workspace={workspace}
@@ -491,7 +518,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                     <RefreshCw /> Review matches
                   </button>
                 )}
-                {data.role === 'OWNER' && (
+                {!demo && data.role === 'OWNER' && (
                   <button onClick={() => open('share')}>
                     <UsersRound />
                     Share
@@ -503,7 +530,10 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                     Manage shortlist
                   </button>
                 )}
-                <button hidden={!editable || !!data.company} onClick={() => open('import')}>
+                <button
+                  hidden={!!demo || !editable || !!data.company}
+                  onClick={() => open('import')}
+                >
                   <Upload />
                   Import Excel or CSV
                 </button>
@@ -592,8 +622,8 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 <section className="panel">
                   {page === 'Schedule' && mode === 'optimized' && live.size > 0 && (
                     <div className="liveBar">
-                      <Connection online={workspace.online} />
-                      <span>
+                      {!demo && <Connection online={workspace.online} />}
+                      <span hidden={!!demo}>
                         {data.live.filter((s) => s.checkedIn && s.phase === 'scheduled').length}{' '}
                         checked in
                       </span>
@@ -1004,6 +1034,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                   key={currentInterview.liveId}
                   state={currentInterview}
                   interview={workspace.interview}
+                  demo={!!demo}
                 />
               )}
               {editable && (!currentInterview || currentInterview.phase === 'scheduled') && (
@@ -1093,10 +1124,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
           )}
         </Dialog>
       )}
-      {review && <RescheduleDialog review={review} back={() => setReview(null)} />}
+      {review && <RescheduleDialog review={review} back={() => setReview(null)} demo={!!demo} />}
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(
-  <Workspace>{(data, workspace) => <App data={data} workspace={workspace} />}</Workspace>,
-);

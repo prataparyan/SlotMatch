@@ -1,12 +1,44 @@
 # SlotMatch
 
+**[Open the interactive demo](https://slotmatch-demo.fancyrobin8192.chatgpt.site)** · No sign-in required
+
 Manage college placements and schedule interviews before students register. Import a roster, track company shortlists and match available students to 30-minute sessions. Students can then claim their enrollment and see their own assignments across companies.
 
-**Local demo only.** Student registration checks a name and enrollment ID. Anyone who knows both could claim an unregistered record. Use synthetic data until you verify identity through a college-controlled channel and restrict organizer registration. Email and OTP verification are disabled.
+**Try it in a minute.** Select **Gain over greedy** to compare 15 greedy matches with 19 optimized matches on the same 21-student roster. Close the comparison, then select **Simulate changes → Apply changes** to schedule all 21 with two extra interview slots. Open **Algorithm Lab** to step through an augmenting path.
+
+**Use synthetic data only.** In the full app, student registration checks a name and enrollment ID. Anyone who knows both could claim an unregistered record. Verify identity through a college-controlled channel and restrict organizer registration before using real records. Email and OTP verification are disabled.
 
 ![SlotMatch sample timetable](docs/preview.png)
 
-SlotMatch uses TypeScript for the React interface and the Node.js / Express API. The client and server share [types for drives, sessions and placements](shared.ts). Express validates the roster and passes a graph of numeric IDs to a C++17 solver. Prisma stores the roster, team access and both matching plans in PostgreSQL.
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["React + TypeScript<br/>Staff and student views"]
+    API["Node.js + Express<br/>Sessions and permissions"]
+    Match["Scheduler<br/>Availability and conflicts"]
+    Solver["C++17 solver<br/>Hopcroft–Karp and<br/>min-cost max-flow"]
+    DB[("PostgreSQL via Prisma<br/>Rosters, plans and logs")]
+    Live["Socket.IO<br/>Session notifications"]
+
+    UI <-->|"HTTP"| API
+    API <-->|"Preview or confirm"| Match
+    Match -->|"Graph"| Solver
+    Solver -->|"Two plans"| Match
+    API <-->|"Transactions"| DB
+    API -->|"After commit"| Live
+    Live -.->|"Refresh signal"| UI
+```
+
+1. **Preview.** The [scheduler](schedule.ts) filters candidate pairs against [existing company interviews](backend/calendar.ts) and the required break. The [C++ solver](cpp/solver.cpp) maximizes bookings. On edits it also minimizes disruption. A preview leaves the saved timetable unchanged.
+2. **Confirm.** The [API](backend/api.ts) checks the saved versions and commits the timetable and audit event together. A stale edit returns HTTP 409. PostgreSQL can run as one standalone database or as [separate campus databases](backend/campusDatabases.ts).
+3. **Refresh.** [Socket.IO](backend/realtime.ts) signals affected clients after commit. Clients fetch their authorized view over HTTP. The signal contains no student records.
+
+### How the public demo works
+
+The [demo](src/demo) runs the same C++ solver in the browser via WebAssembly. Its sample timetable and interview status changes live in one tab. **Reset demo** restores the 21-student sample. Analytics compares the editable drive with a fixed synthetic drive. Sign-in, spreadsheet uploads, persistent storage and live updates across devices are available in the full app shown above.
+
+To rebuild the static site, run `npm ci`, put [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) on your path (`em++`, tested with 7.0.5), then run `npm run build:demo`. Serve only `build/demo/` at the site root over HTTPS or localhost. The browser build needs no database connection.
 
 ## Run locally
 

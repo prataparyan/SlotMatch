@@ -89,7 +89,15 @@ export function ScheduleImpact({ preview }: { preview: SchedulePreview }) {
   );
 }
 
-export function RescheduleDialog({ review, back }: { review: Review; back: () => void }) {
+export function RescheduleDialog({
+  review,
+  back,
+  demo = false,
+}: {
+  review: Review;
+  back: () => void;
+  demo?: boolean;
+}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const { action, preview, confirm } = review;
@@ -135,7 +143,11 @@ export function RescheduleDialog({ review, back }: { review: Review; back: () =>
         {!preview.blocked && (
           <>
             <ScheduleImpact preview={preview} />
-            <small>Students will see the updated schedule only after you confirm.</small>
+            <small>
+              {demo
+                ? 'Confirm to update this tab’s sample timetable.'
+                : 'Students will see the updated schedule only after you confirm.'}
+            </small>
           </>
         )}
         {error && (

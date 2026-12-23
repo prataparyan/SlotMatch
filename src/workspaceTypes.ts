@@ -1,6 +1,7 @@
 import type {
   Drive,
   DriveInput,
+  CollegeSummary,
   DriveSummary,
   MemberRole,
   StudentLogin,
@@ -18,6 +19,7 @@ export interface StudentActions {
 export type Submit = React.FormEvent<HTMLFormElement>;
 export type Action = () => void | Promise<unknown>;
 export interface WorkspaceActions extends StudentActions {
+  demoCollege?: CollegeSummary;
   isolated: boolean;
   refreshRevision: number;
   username: string;

@@ -1,0 +1,45 @@
+.demoReset {
+  margin-left: auto;
+}
+.demoBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #edecff;
+  color: #414672;
+  font-size: 14px;
+}
+.demoBanner strong {
+  margin-right: 12px;
+  color: #3e32b5;
+}
+.demoBanner a {
+  color: #4733c7;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.demoBanner + .title {
+  margin-top: 24px;
+}
+.demoBanner + .lab {
+  padding-top: 24px;
+}
+@media (max-width: 640px) {
+  .demoBanner {
+    padding: 10px 12px;
+  }
+  .demoBanner span {
+    display: contents;
+  }
+  .demoBanner strong {
+    order: -2;
+  }
+  .demoBanner a {
+    order: -1;
+  }
+}

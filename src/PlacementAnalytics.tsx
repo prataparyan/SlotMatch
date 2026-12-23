@@ -619,7 +619,7 @@ export function PlacementAnalytics({ college, workspace, back }: Props) {
       <div className="reportHeading">
         <div>
           <button className="textAction" onClick={back}>
-            <ArrowLeft /> College placements
+            <ArrowLeft /> {workspace.demoCollege ? 'Schedule' : 'College placements'}
           </button>
           <h1>Placement analytics</h1>
           <p>{college.name}</p>

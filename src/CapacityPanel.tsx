@@ -176,7 +176,9 @@ function CapacityDialog({
   close: () => void;
 }) {
   const [draft, edit] = useState(() => draftSlots(drive, plan));
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [names, setNames] = useState<Record<string, string>>(() =>
+    workspace.demoCollege ? Object.fromEntries(draft.map((s) => [s.id, s.mentor])) : {},
+  );
   const [simulation, setSimulation] = useState<SchedulePreview>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -283,8 +285,10 @@ function CapacityDialog({
         {draft.length > 0 && (
           <>
             <p>
-              Try different times or uncheck a slot to compare results. Enter confirmed interviewer
-              names before applying.
+              Try different times or uncheck a slot to compare results.{' '}
+              {workspace.demoCollege
+                ? 'Sample interviewer names are filled in for you.'
+                : 'Enter confirmed interviewer names before applying.'}
             </p>
             <div className="capacityControls">
               <b>{slotsLabel(selected.length)} selected</b>

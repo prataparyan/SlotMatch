@@ -70,7 +70,7 @@ export function CheckIn(props: Props) {
   );
 }
 
-export function InterviewPanel(props: Props) {
+export function InterviewPanel(props: Props & { demo?: boolean }) {
   const { state } = props;
   const [delay, setDelay] = useState(String(state.delay || 10));
   const { act, busy, error } = useAction(props);
@@ -104,7 +104,11 @@ export function InterviewPanel(props: Props) {
               <Clock3 /> Report delay
             </button>
           </form>
-          <small>Students see the delay alongside their booked time.</small>
+          <small>
+            {props.demo
+              ? 'The delay appears on this sample timetable.'
+              : 'Students see the delay alongside their booked time.'}
+          </small>
           {state.delay > 0 && (
             <button className="full" disabled={busy} onClick={() => act('delay', 0)}>
               Clear delay

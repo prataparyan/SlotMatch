@@ -9,6 +9,7 @@
   "scripts": {
     "compile": "node --experimental-strip-types scripts/compile.ts",
     "build": "npm run typecheck && npm run compile && vite build",
+    "build:demo": "npm run typecheck && node --experimental-strip-types scripts/build-demo.ts",
     "start": "npm run build && node --experimental-strip-types server.ts",
     "serve": "node --experimental-strip-types server.ts",
     "setup:colleges": "node --experimental-strip-types scripts/setup-colleges.ts",
