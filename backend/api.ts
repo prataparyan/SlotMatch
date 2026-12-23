@@ -4,6 +4,7 @@ import { installColleges } from './colleges.ts';
 import express from 'express';
 import { requireInput as check } from '../runtime.ts';
 import { schedule } from '../schedule.ts';
+import { runLab } from './lab.ts';
 import { handle, installAuth, tokenFor } from './auth.ts';
 import { campuses } from '../src/collegeDirectory.ts';
 import { campusOwner } from '../src/campusOwner.ts';
@@ -158,6 +159,7 @@ function campusRoutes(db: PrismaClient, isolated: boolean, live: LiveChannel) {
     next();
   });
   app.post('/api/schedule', async (req, res) => res.json(await schedule(req.body || {})));
+  app.post('/api/lab', async (req, res) => res.json(await runLab(req.body)));
   app.post('/api/drives', async (req, res) => {
     const prepared = await prepareDrive(req.body);
     const drive = await db.$transaction((tx) => createDrive(tx, req.user.id, prepared), {

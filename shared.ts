@@ -1,5 +1,25 @@
 // Application contracts. Type-only imports keep server dependencies out of the browser.
 export type Strategy = 'greedy' | 'optimized';
+
+// Slots are numbered from 1, in the same order used by the C++ solver.
+export interface LabGraph {
+  options: number[][];
+  slots: number;
+}
+export type LabEvent =
+  | 'take'
+  | 'busy'
+  | 'miss'
+  | 'bfs'
+  | 'visit'
+  | 'discover'
+  | 'dfs'
+  | 'follow'
+  | 'backtrack'
+  | 'dead'
+  | 'flip';
+export type LabRun = { ns: number; steps: [LabEvent, number, number][] };
+export type LabResult = Record<Strategy, LabRun>;
 export type MemberRole = 'COORDINATOR' | 'VIEWER';
 export type Role = 'OWNER' | MemberRole;
 export type ApplicationStatus = 'APPLIED' | 'SHORTLISTED' | 'REJECTED';

@@ -86,6 +86,18 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
     assert.deepEqual(drive.students, demo.students);
     assert.deepEqual(drive.slots, demo.slots);
   });
+  await t.test(
+    'Algorithm Lab requires an organizer session and leaves the drive untouched',
+    async () => {
+      const graph = { slots: 2, options: [[1, 2], [1]] };
+      await visitor('POST', 'lab', graph, 401);
+      await owner('POST', 'lab', { ...graph, slots: 7 }, 400);
+      const result = await owner('POST', 'lab', graph);
+      assert.equal(result.greedy.steps.filter(([kind]) => kind === 'take').length, 1);
+      assert.equal(result.optimized.steps.filter(([kind]) => kind === 'flip').length, 2);
+      assert.deepEqual(await owner('GET', url), drive);
+    },
+  );
   await t.test('persists the exact snapshot and session across PostgreSQL restarts', async () => {
     await shutdown();
     await boot();
@@ -251,6 +263,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       await student('GET', url, undefined, 403);
       await student('POST', 'drives', demo, 403);
       await student('POST', 'schedule', demo, 403);
+      await student('POST', 'lab', { slots: 1, options: [[1]] }, 403);
       await student('POST', url + '/preview', drive, 403);
       await student('PUT', url, drive, 403);
       await student('DELETE', url, { version: drive.version }, 403);

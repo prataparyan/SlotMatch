@@ -185,6 +185,21 @@ Forward WebSocket upgrades for `/api/live/` to the same Node server as the API. 
 
 Notifications appear inside the open app. The registry runs in one Node process. Multiple replicas would need a shared event bus to deliver changes from each writer to connections on every replica.
 
+## Algorithm Lab
+
+Sign in as an organizer and choose **Algorithm Lab** in the top navigation. You can also open it from **Matching comparison**. The lab runs on editable examples with up to six students and six slots. It never reads or writes a drive.
+
+![The augmenting path moves Aryan to 09:30 so Rahul can take 09:00](docs/algorithm-lab.png)
+
+### Show why greedy misses a student
+
+1. Keep **Greedy trap** selected. Choose **Greedy → Show first miss**. Aryan took 09:00 and Rahul has no other option. **Show result** ends with 3 of 4 students matched.
+2. Switch to **Hopcroft–Karp**. Use **Play** or move the step slider. **BFS** jumps to breadth-first search, which starts with unmatched students and builds layers. **DFS** jumps to depth-first search, which follows those layers toward free slots.
+3. Click **Show reroute**. Follow Rahul → 09:00 → Aryan → 09:30. Green arrows mark the two edges to add. The dashed red arrow marks the old match to release. **Next step** flips the path in one operation, increasing coverage from 75% to 100%.
+4. Try **DFS backtracking** to see a failed branch, or **Edit graph** to change who is free at each time. For instance, remove Aryan's 09:30 option in the first example and compare both results again.
+
+The [C++ solver](cpp/solver.cpp) emits steps from the same first-fit and Hopcroft–Karp routines used for new schedules. The [player](src/labModel.ts) reconstructs each matching from those steps. The live counter follows playback and the comparison panel always shows the final results. Each timing is the median per-solve time across nine batches of 256 runs with tracing disabled, excluding process startup, network requests and animation. Use these small examples to explain matching quality. Use `npm run benchmark` for larger workloads.
+
 ## A 90-second walkthrough
 
 1. The sample has 21 students, 20 slots and 50 eligible pairs. Click **Optimized** and select **Greedy**. First-fit schedules 15 students. Hopcroft–Karp schedules 19.
@@ -217,6 +232,7 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 
 | Endpoint | Purpose |
 | --- | --- |
+| `POST /api/lab` | As an organizer, send a slot count and one list of one-based slot numbers per student, e.g. `{"slots":2,"options":[[1,2],[1]]}`. Returns both event traces and timings in nanoseconds. |
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
 | `GET /api/drives/:id/interviews` | Read authorized staff status for the optimized plan and the current drive version |
@@ -248,9 +264,12 @@ The CLI reads N M E, then E one-based student-slot pairs. It returns a count and
 ```sh
 npm run compile
 ./build/solver --compare < test/cases/01-greedy-trap.in
+./build/solver --lab < test/cases/01-greedy-trap.in
 ```
 
 ## Evidence and next experiments
+
+The [Algorithm Lab tests](test/lab.test.mjs) check every frame for duplicate bookings and incompatible edges. They compare each final assignment with the regular solver for the example graphs, boundary cases and 30 seeded random graphs.
 
 The [test suite](test/scheduler.test.mjs) checks nine synthetic fixtures including a bottleneck, cancellations, a long augmenting path and a 1,000-student graph. It checks feasibility and compares 25 seeded small graphs with independent exhaustive search.
 

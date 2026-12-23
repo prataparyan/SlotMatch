@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import {
   CalendarDays,
   GraduationCap,
+  FlaskConical,
   KeyRound,
   Users,
   UserRoundCheck,
@@ -53,15 +54,17 @@ import { College, FileInput } from './College.tsx';
 import { dayLabel } from './CampusStudent.tsx';
 import { CapacityPanel } from './CapacityPanel.tsx';
 import { Connection, InterviewPanel, LiveBadge } from './LiveInterview.tsx';
+import { AlgorithmLab } from './AlgorithmLab.tsx';
 const group = (a: string[]) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
-type Page = 'Schedule' | 'Students' | 'Mentors' | 'College' | 'My drives';
+type Page = 'Schedule' | 'Students' | 'Mentors' | 'College' | 'Algorithm Lab' | 'My drives';
 type NavItem = [Page, LucideIcon];
 const pages: NavItem[] = [
   ['Schedule', CalendarDays],
   ['Students', Users],
   ['Mentors', UserRoundCheck],
   ['College', GraduationCap],
+  ['Algorithm Lab', FlaskConical],
 ];
 const titles = {
   student: 'Student availability',
@@ -134,6 +137,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     : [
         ['My drives', FolderOpen],
         ['College', GraduationCap],
+        ['Algorithm Lab', FlaskConical],
       ];
   const plan = result?.[mode],
     count = plan?.matches.length ?? 0;
@@ -381,7 +385,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
             <img src="/mark.svg" alt="" />
             SlotMatch
           </div>
-          <div className="pages">
+          <div className="pages withLab">
             {navigation.map(([p, Icon]) => (
               <button key={p} className={page === p ? 'current' : ''} onClick={() => changePage(p)}>
                 <Icon />
@@ -401,7 +405,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                   ? 'Saved'
                   : 'View only'}
           </div>
-          {prev && editable && (
+          {prev && editable && page !== 'Algorithm Lab' && (
             <button
               className="icon"
               disabled={busy}
@@ -419,7 +423,9 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
         </div>
       </nav>
       <main className="wrap">
-        {page === 'College' ? (
+        {page === 'Algorithm Lab' ? (
+          <AlgorithmLab />
+        ) : page === 'College' ? (
           <College
             workspace={workspace}
             initial={data?.company && data.role === 'OWNER' ? data : null}
@@ -830,6 +836,15 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                 SlotMatch schedules as many students as possible, then keeps as many original
                 interviews as it can. Students see only the optimized plan.
               </p>
+              <button
+                className="full"
+                onClick={() => {
+                  close();
+                  changePage('Algorithm Lab');
+                }}
+              >
+                Open Algorithm Lab <FlaskConical />
+              </button>
             </>
           )}
           {(kind === 'student' || kind === 'mentor' || kind === 'name' || kind === 'import') && (
