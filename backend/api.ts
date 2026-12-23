@@ -8,6 +8,8 @@ import { handle, installAuth, tokenFor } from './auth.ts';
 import { campuses } from '../src/collegeDirectory.ts';
 import { campusOwner } from '../src/campusOwner.ts';
 import { studentSession, changeStudentLogin } from './student.ts';
+import { attachRealtime, LiveChannel } from './realtime.ts';
+import { changeInterview } from './interviews.ts';
 import {
   httpError,
   listDrives,
@@ -15,6 +17,7 @@ import {
   createDrive,
   deleteDrive,
   getDrive,
+  liveInterviews,
   getCapacity,
   shareDrive,
   updateDrive,
@@ -37,13 +40,21 @@ export function api(db: PrismaClient | Map<string, PrismaClient>) {
   });
   app.use(express.json({ limit: '2mb' }));
   const isolated = db instanceof Map;
+  const channels = new Map<string, LiveChannel>();
+  function routesFor(client: PrismaClient, code = '') {
+    const channel = new LiveChannel(client);
+    channels.set(code, channel);
+    return campusRoutes(client, isolated, channel);
+  }
+  app.locals.attachRealtime = (server: import('node:http').Server) =>
+    attachRealtime(server, channels);
   app.get('/api/health', async (_req, res) => {
     const clients = isolated ? [...db.values()] : [db];
     await Promise.all(clients.map((client) => client.$queryRaw`SELECT 1`));
     res.json({ ok: true });
   });
   if (isolated) {
-    const routes = new Map([...db].map(([code, client]) => [code, campusRoutes(client, true)]));
+    const routes = new Map([...db].map(([code, client]) => [code, routesFor(client, code)]));
     app.get('/api/colleges', (_req, res) => res.json(campuses));
     // Only public sign-in endpoints can select a campus. After login the entire
     // cookie (including the database prefix) is checked in that database.
@@ -86,7 +97,7 @@ export function api(db: PrismaClient | Map<string, PrismaClient>) {
       req.campusCode = code;
       return route(req, res, next);
     });
-  } else app.use(campusRoutes(db, false));
+  } else app.use(routesFor(db));
   app.use(
     (
       err: Error & { type?: string; status?: number; code?: string },
@@ -106,9 +117,35 @@ export function api(db: PrismaClient | Map<string, PrismaClient>) {
   return app;
 }
 
-function campusRoutes(db: PrismaClient, isolated: boolean) {
+function campusRoutes(db: PrismaClient, isolated: boolean, live: LiveChannel) {
   const app = express.Router();
+  app.post(
+    [
+      '/api/logout',
+      '/api/change-password',
+      '/api/login',
+      '/api/register',
+      '/api/students/login',
+      '/api/students/register',
+    ],
+    (_req, res, next) => {
+      res.once('finish', () => {
+        if (res.statusCode < 300) live.publish();
+      });
+      next();
+    },
+  );
   installAuth(app, db);
+  app.post('/api/interviews/:liveId', async (req, res) => {
+    const { driveId, collegeId, studentId, next } = await changeInterview(
+      db,
+      req.user,
+      req.params.liveId,
+      req.body || {},
+    );
+    live.publish({ driveId, collegeId, students: [studentId], statusOnly: true });
+    res.json(next);
+  });
   app.get('/api/session', async (req, res) => {
     const info: Session = req.user.studentOnly
       ? await studentSession(db, req.user)
@@ -136,28 +173,37 @@ function campusRoutes(db: PrismaClient, isolated: boolean) {
     app.post('/api/campuses', () => {
       throw httpError(403, 'This database belongs to one college.');
     });
-  installColleges(app, db);
+  installColleges(app, db, live);
   app.get('/api/drives/:id', async (req, res) =>
     res.json(await getDrive(db, req.params.id, req.user.id)),
   );
   app.get('/api/drives/:id/capacity', async (req, res) =>
     res.json(await getCapacity(db, req.params.id, req.user.id)),
   );
+  app.get('/api/drives/:id/interviews', async (req, res) =>
+    res.json(await liveInterviews(db, req.params.id, req.user.id)),
+  );
   app.post('/api/drives/:id/preview', async (req, res) =>
     res.json(await previewDrive(db, req.params.id, req.user.id, req.body)),
   );
-  app.put('/api/drives/:id', async (req, res) =>
-    res.json(await updateDrive(db, req.params.id, req.user.id, req.body)),
-  );
-  app.delete('/api/drives/:id', async (req, res) =>
-    res.json(await deleteDrive(db, req.params.id, req.user.id, req.body?.version)),
-  );
+  app.put('/api/drives/:id', async (req, res) => {
+    const { drive, students } = await updateDrive(db, req.params.id, req.user.id, req.body);
+    live.publish({ driveId: drive.id, collegeId: drive.company?.collegeId, students });
+    res.json(drive);
+  });
+  app.delete('/api/drives/:id', async (req, res) => {
+    const targets = await deleteDrive(db, req.params.id, req.user.id, req.body?.version);
+    live.publish(targets);
+    res.json({ ok: true });
+  });
   app.post('/api/drives/:id/student-login', async (req, res) => {
     res.json(await changeStudentLogin(db, req.params.id, req.user.id, req.body || {}));
+    live.publish({ driveId: req.params.id, students: [req.body.studentId] });
   });
   app.put('/api/drives/:id/members', async (req, res) => {
     const username = handle(req.body?.username);
     res.json(await shareDrive(db, req.params.id, req.user.id, { ...req.body, username }));
+    live.publish({ driveId: req.params.id, username, students: [] });
   });
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Unknown endpoint.' }));
   return app;

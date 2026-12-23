@@ -4,6 +4,7 @@ import { mkdtemp, rm, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { io } from 'socket.io-client';
 import { randomUUID } from 'node:crypto';
 import { database } from '../backend/database.ts';
 import { setupColleges } from '../backend/collegeSetup.ts';
@@ -32,7 +33,9 @@ test(
     });
     const start = async (db) => {
       service = db;
-      server = api(db.prisma).listen(0, '127.0.0.1');
+      const app = api(db.prisma);
+      server = app.listen(0, '127.0.0.1');
+      app.locals.attachRealtime(server);
       await once(server, 'listening');
     };
     const fetchApi = async (
@@ -197,6 +200,7 @@ test(
         await fetchApi('login', { ...credentials, password: newPassword });
       },
     );
+    let studentCookie;
     await t.test(
       'A college student can change their own password and keep their placements',
       async () => {
@@ -218,12 +222,62 @@ test(
         const login = { college: student.college, identifier: student.name };
         await fetchApi('students/login', { ...login, password: studentPassword }, '', 401);
         const signedIn = await fetchApi('students/login', { ...login, password: newPassword });
+        studentCookie = signedIn.cookie;
         assert.deepEqual(
           (await fetchApi('session', undefined, signedIn.cookie)).data.student,
           oldStudent,
         );
       },
     );
+    await t.test('Solan interview updates stay inside the Solan database', async (t) => {
+      const origin = 'http://127.0.0.1:' + server.address().port;
+      const received = [];
+      const connect = async (cookie, label) => {
+        const socket = io(origin, {
+          path: '/api/live',
+          transports: ['websocket'],
+          extraHeaders: { Origin: origin, Cookie: cookie },
+          forceNew: true,
+          reconnection: false,
+          autoConnect: false,
+        });
+        t.after(() => {
+          socket.disconnect();
+        });
+        socket.onAny((event) => received.push([label, event]));
+        const ready = once(socket, 'connect', { signal: AbortSignal.timeout(5000) });
+        socket.connect();
+        await ready;
+        return socket;
+      };
+      const staff = new Map();
+      for (const c of loggedIn) staff.set(c.code, await connect(c.cookie, c.code));
+      const attendee = await connect(studentCookie, 'student');
+      const solan = loggedIn.find((c) => c.code === 'JUIT-SOLAN');
+      const appointment = oldStudent.placements.find((p) => p.live);
+      assert.ok(appointment);
+      const path = 'interviews/' + appointment.live.liveId;
+      await fetchApi(
+        path,
+        { action: 'delay', minutes: 10 },
+        loggedIn.find((c) => c.code === 'JIIT-NOIDA').cookie,
+        409,
+      );
+      const notifications = [attendee, staff.get(solan.code)].map((socket) =>
+        once(socket, 'interview:changed', { signal: AbortSignal.timeout(5000) }),
+      );
+      await fetchApi(path, { action: 'delay', minutes: 10 }, solan.cookie);
+      await Promise.all(notifications);
+      const current = await fetchApi('session', undefined, studentCookie);
+      assert.equal(
+        current.data.student.placements.find((p) => p.id === appointment.id).live.delay,
+        10,
+      );
+      assert.deepEqual(received.sort(), [
+        ['JUIT-SOLAN', 'interview:changed'],
+        ['student', 'interview:changed'],
+      ]);
+    });
     await t.test(
       'deleting the only Guna drive leaves the other campus databases intact',
       async () => {

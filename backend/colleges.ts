@@ -8,6 +8,8 @@ import { requireInput as check } from '../runtime.ts';
 import { httpError, prepareDrive, insertRoster } from './drives.ts';
 import { compareSchedules, savedSchedule } from './rescheduling.ts';
 import { auditCalendar, bookings, Calendar } from './calendar.ts';
+import { retainProgress } from './interviews.ts';
+import type { LiveChannel } from './realtime.ts';
 import { validDate } from '../shared.ts';
 import { clean, enrollmentId, nameKey } from './enrollment.ts';
 import { applicationStatus, eligibility, slotTime } from '../src/placementFields.ts';
@@ -20,6 +22,7 @@ import {
 
 type Tx = Prisma.TransactionClient;
 interface PlacementInput {
+  lockedIds?: string[];
   company: string;
   driveId?: string;
   name?: string;
@@ -313,6 +316,7 @@ async function placement(
     );
   }
   let id: string;
+  let progress;
   if (input.driveId !== undefined) {
     id = input.driveId;
     const changed = await tx.drive.updateMany({
@@ -320,6 +324,7 @@ async function placement(
       data: { ...data, version: { increment: 1 } },
     });
     if (!changed.count) throw stale();
+    progress = await retainProgress(tx, id, prepared, input.lockedIds);
     await tx.application.deleteMany({ where: { driveId: id } });
     await tx.student.deleteMany({ where: { driveId: id } });
     await tx.mentor.deleteMany({ where: { driveId: id } });
@@ -333,7 +338,7 @@ async function placement(
     id = drive.id;
   }
   await tx.application.createMany({ data: apps.map((a) => ({ ...a, driveId: id })) });
-  await insertRoster(tx, id, prepared);
+  await insertRoster(tx, id, prepared, undefined, progress);
   return id;
 }
 
@@ -408,7 +413,7 @@ export async function insertCollege(
   return college.id;
 }
 
-export function installColleges(app: Router, db: PrismaClient) {
+export function installColleges(app: Router, db: PrismaClient, live: LiveChannel) {
   app.get('/api/campuses', async (req, res) =>
     res.json(
       await db.college.findMany({
@@ -497,6 +502,7 @@ export function installColleges(app: Router, db: PrismaClient) {
         return getCollege(tx, owner, id);
       }, options),
     );
+    live.publish({ collegeId: id, staff: [owner] });
   });
   app.put('/api/campuses/:id/break', async (req, res) => {
     const { id } = req.params,
@@ -569,16 +575,16 @@ export function installColleges(app: Router, db: PrismaClient) {
     const { id } = req.params,
       owner = req.user.id,
       input = req.body || {};
-    res.json(
-      await db.$transaction(async (tx) => {
-        const college = await lockCollege(tx, id, owner, input.collegeVersion);
-        const people = await tx.enrollment.findMany({
-          where: { collegeId: id },
-          select: { id: true, name: true, eligible: true },
-        });
-        const driveId = await placement(tx, owner, college, input, people);
-        return { driveId, college: await getCollege(tx, owner, id) };
-      }, options),
-    );
+    const saved = await db.$transaction(async (tx) => {
+      const college = await lockCollege(tx, id, owner, input.collegeVersion);
+      const people = await tx.enrollment.findMany({
+        where: { collegeId: id },
+        select: { id: true, name: true, eligible: true },
+      });
+      const driveId = await placement(tx, owner, college, input, people);
+      return { driveId, college: await getCollege(tx, owner, id) };
+    }, options);
+    live.publish({ collegeId: id, driveId: saved.driveId });
+    res.json(saved);
   });
 }

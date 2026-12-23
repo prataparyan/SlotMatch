@@ -6,6 +6,7 @@ import { requireInput as check } from '../runtime.ts';
 import { slotStart } from '../shared.ts';
 import { bookings, Calendar } from './calendar.ts';
 import { recommendCapacity } from './capacity.ts';
+import { liveFields, progress, retainProgress } from './interviews.ts';
 
 type Tx = Prisma.TransactionClient;
 type Prepared = Awaited<ReturnType<typeof prepareDrive>>;
@@ -84,7 +85,7 @@ async function snapshot(tx: Tx, id: string, userId: string, ownerOnly = false) {
           topic: true,
           times: true,
           login: username,
-          assignments: { select: { strategy: true, slotId: true } },
+          assignments: { select: { strategy: true, slotId: true, ...liveFields } },
         },
       },
       slots: {
@@ -115,11 +116,14 @@ async function snapshot(tx: Tx, id: string, userId: string, ownerOnly = false) {
         available.get(k)!.push(slot);
       }
     }
+  const live: Drive['live'] = [];
   const students = row.students.map(({ assignments, login, ...student }) => {
     for (const strategy of ['greedy', 'optimized'] as const) {
       const match = assignments.find((a) => a.strategy === strategy);
-      if (match) result[strategy].matches.push({ student: student.id, slot: match.slotId });
-      else {
+      if (match) {
+        result[strategy].matches.push({ student: student.id, slot: match.slotId });
+        if (strategy === 'optimized') live.push({ studentId: student.id, ...progress(match) });
+      } else {
         const options = student.times.flatMap((t) => available.get(key(student.topic, t)) ?? []);
         result[strategy].waiting.push({
           student: student.id,
@@ -133,13 +137,39 @@ async function snapshot(tx: Tx, id: string, userId: string, ownerOnly = false) {
     }
     return login && row.ownerId === userId ? { ...student, login: login.username } : student;
   });
-  return { drive: { ...summary(row, userId), students, slots, result }, calendar };
+  return { drive: { ...summary(row, userId), students, slots, result, live }, calendar };
 }
 async function read(tx: Tx, id: string, userId: string): Promise<Drive> {
   return (await snapshot(tx, id, userId)).drive;
 }
 export const getDrive = (db: PrismaClient, id: string, userId: string) =>
   db.$transaction((tx) => read(tx, id, userId), { isolationLevel: 'RepeatableRead' });
+
+export async function liveInterviews(db: PrismaClient, id: string, userId: string) {
+  const drive = await db.drive.findFirst({
+    relationLoadStrategy: 'join',
+    where: { id, ...readable(userId) },
+    select: {
+      version: true,
+      students: {
+        select: {
+          id: true,
+          assignments: {
+            where: { strategy: 'optimized' },
+            select: liveFields,
+          },
+        },
+      },
+    },
+  });
+  if (!drive) throw httpError(404, 'Drive unavailable.');
+  return {
+    version: drive.version,
+    live: drive.students.flatMap((s) =>
+      s.assignments.map((a) => ({ studentId: s.id, ...progress(a) })),
+    ),
+  };
+}
 
 export async function getCapacity(db: PrismaClient, id: string, userId: string) {
   const { drive, calendar, calendarVersion } = await db.$transaction(
@@ -195,6 +225,7 @@ export async function insertRoster(
   driveId: string,
   { students, slots, result }: Prepared,
   logins = new Map<string, { name: string; loginId: string | null }>(),
+  retained?: Awaited<ReturnType<typeof retainProgress>>,
 ) {
   const mentors = [...new Set(slots.map((s) => s.mentor))];
   if (students.length)
@@ -226,6 +257,7 @@ export async function insertRoster(
     });
   const rows = (['greedy', 'optimized'] as const).flatMap((strategy) =>
     result[strategy].matches.map(({ student, slot }) => ({
+      ...(strategy === 'optimized' && retained?.get(student)),
       driveId,
       strategy,
       studentId: student,
@@ -243,7 +275,7 @@ export async function createDrive(tx: Tx, ownerId: string, prepared: Prepared) {
 
 const stale = () =>
   httpError(409, 'Someone updated this drive. Reload the latest version before editing.');
-type Edit = DriveInput & { version: number; calendarVersion?: number };
+type Edit = DriveInput & { version: number; calendarVersion?: number; lockedIds?: string[] };
 const calendarStale = () =>
   httpError(409, 'Another drive or break rule changed. Reload and preview the schedule again.');
 async function planEdit(db: Tx, id: string, userId: string, data: Edit) {
@@ -283,8 +315,8 @@ export async function previewDrive(db: PrismaClient, id: string, userId: string,
 }
 
 export async function updateDrive(db: PrismaClient, id: string, userId: string, data: Edit) {
-  const { prepared, college } = await planEdit(db, id, userId, data);
-  return db.$transaction(
+  const { prepared, college, previous } = await planEdit(db, id, userId, data);
+  const drive = await db.$transaction(
     async (tx) => {
       // All calendar writers acquire the college row before the drive row.
       // Reject the plan if another drive changed after we read the calendar.
@@ -318,13 +350,24 @@ export async function updateDrive(db: PrismaClient, id: string, userId: string, 
       if (removed.length)
         await tx.user.deleteMany({ where: { id: { in: removed }, studentOnly: true } });
       // Cascades remove the old assignments and slots. Preserve drive and membership IDs.
+      const progress = await retainProgress(tx, id, prepared, data.lockedIds);
       await tx.student.deleteMany({ where: { driveId: id } });
       await tx.mentor.deleteMany({ where: { driveId: id } });
-      await insertRoster(tx, id, prepared, logins);
+      await insertRoster(tx, id, prepared, logins, progress);
       return read(tx, id, userId);
     },
     { timeout: 20000 },
   );
+  const students =
+    previous.name === drive.name
+      ? [
+          ...compareSchedules(previous, prepared).changes.map((c) => c.id),
+          ...drive.students
+            .filter((s) => previous.roster.get(s.id)?.topic !== s.topic)
+            .map((s) => s.id),
+        ]
+      : undefined;
+  return { drive, students };
 }
 
 export async function deleteDrive(db: PrismaClient, id: string, ownerId: string, version: number) {
@@ -337,6 +380,7 @@ export async function deleteDrive(db: PrismaClient, id: string, ownerId: string,
       where: { id, ownerId },
       select: {
         version: true,
+        members: { select: { userId: true } },
         company: { select: { collegeId: true } },
         students: { where: { loginId: { not: null } }, select: { loginId: true } },
       },
@@ -366,7 +410,11 @@ export async function deleteDrive(db: PrismaClient, id: string, ownerId: string,
         },
       });
     }
-    return { ok: true };
+    return {
+      driveId: id,
+      collegeId: drive.company?.collegeId,
+      staff: [ownerId, ...drive.members.map((m) => m.userId)],
+    };
   });
 }
 

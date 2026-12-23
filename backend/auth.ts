@@ -8,7 +8,7 @@ import { demo } from '../src/data.ts';
 
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 const cookie = 'slotmatch_session';
-const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+export const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 let hashing = 0;
 async function hash(password: string, salt: string) {
   if (hashing >= 2) throw httpError(429, 'Please try again shortly.');
@@ -60,7 +60,7 @@ function cookieOptions(req: Request): CookieOptions {
     path: '/api',
   };
 }
-export function tokenFor(req: Request) {
+export function tokenFor(req: Pick<Request, 'headers'>) {
   return (req.headers.cookie || '').match(
     /(?:^|;\s*)slotmatch_session=((?:[A-Z-]+\.)?[0-9a-f]{64})(?:;|$)/,
   )?.[1];

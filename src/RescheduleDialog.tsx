@@ -33,6 +33,9 @@ export function ScheduleImpact({ preview }: { preview: SchedulePreview }) {
     (c) => typeof c.from === 'object' && typeof c.to === 'object',
   ).length;
   const waitlisted = changes.filter((c) => c.to === 'waitlisted').length;
+  const promoted = changes.filter(
+    (c) => c.from === 'waitlisted' && typeof c.to === 'object',
+  ).length;
   return (
     <>
       <div className="planTotals">
@@ -54,6 +57,12 @@ export function ScheduleImpact({ preview }: { preview: SchedulePreview }) {
       <p>
         <b>{after - unchanged - moved}</b> newly scheduled · <b>{waitlisted}</b> newly waitlisted ·{' '}
         <b>{waiting}</b> total on waitlist
+        {promoted > 0 && (
+          <>
+            <br />
+            <b>{promoted}</b> promoted from the waitlist after confirmation
+          </>
+        )}
       </p>
       {changes.length ? (
         <div className="planChanges" tabIndex={0} role="region" aria-label="Changed appointments">

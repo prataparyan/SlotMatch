@@ -120,6 +120,10 @@ model Slot {
 }
 
 model Assignment {
+  liveId    String   @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  checkedIn Boolean  @default(false)
+  phase     String   @default("scheduled") @db.VarChar(12)
+  delay     Int      @default(0)
   driveId   String   @db.Uuid
   strategy  Strategy
   studentId String   @db.VarChar(60)

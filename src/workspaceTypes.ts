@@ -5,10 +5,13 @@ import type {
   MemberRole,
   StudentLogin,
   SchedulePreview,
+  LiveAction,
 } from '../shared.ts';
 
 export type PasswordChange = (currentPassword: string, newPassword: string) => Promise<void>;
 export interface StudentActions {
+  online: boolean;
+  interview: (id: string, action: LiveAction, minutes?: number) => Promise<void>;
   logout: () => Promise<void>;
   changePassword: PasswordChange;
 }
@@ -26,7 +29,7 @@ export interface WorkspaceActions extends StudentActions {
   list: () => Promise<DriveSummary[]>;
   deleteDrive: (drive: DriveSummary) => Promise<void>;
   open: (id: string) => Promise<void>;
-  save: (data: DriveInput, calendarVersion?: number) => Promise<void>;
+  save: (data: DriveInput, preview?: SchedulePreview) => Promise<void>;
   preview: (data: DriveInput, calendarVersion?: number) => Promise<SchedulePreview>;
   share: (username: string, role: MemberRole | 'REMOVE') => Promise<void>;
 }

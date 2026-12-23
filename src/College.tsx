@@ -471,11 +471,12 @@ export function College({
           slots,
           fixed,
         };
+        const preview = await workspace.campus<SchedulePreview>(path + '/preview', 'POST', payload);
         const confirm = async () => {
           const data = await workspace.campus<{ college: CollegeDetails; driveId: string }>(
             path,
             'POST',
-            payload,
+            { ...payload, lockedIds: preview.lockedIds },
           );
           show(data.college, data.driveId);
         };
@@ -485,7 +486,7 @@ export function College({
             : drive
               ? 'Replace applications and timetable for ' + drive.company
               : 'Create timetable for ' + payload.company,
-          preview: await workspace.campus<SchedulePreview>(path + '/preview', 'POST', payload),
+          preview,
           confirm,
         });
       }

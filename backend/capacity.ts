@@ -10,6 +10,8 @@ import {
 import type { Calendar } from './calendar.ts';
 
 const topicKey = (topic: string) => topic.trim().toLowerCase();
+const protectedStudents = (drive: Drive) =>
+  new Set(drive.live?.filter((s) => s.phase !== 'scheduled').map((s) => s.studentId));
 
 // Follow alternating paths from the waitlist through eligible occupied slots
 // and back to their assigned students. A free slot here would be an augmenting
@@ -24,7 +26,9 @@ function shortages(
   const people = new Map(drive.students.map((s) => [s.id, s]));
   const slots = new Map(drive.slots.map((s) => [s.id, s]));
   const byStart = new Map<string, { student: Student; slot: Drive['slots'][number] }[]>();
+  const locked = protectedStudents(drive);
   for (const match of matches) {
+    if (locked.has(match.student)) continue;
     const slot = slots.get(match.slot)!;
     for (const start of new Set([slot.time, slotStart(slot)])) {
       const key = topicKey(slot.topic) + '/' + start;
@@ -66,8 +70,12 @@ async function currentMatches(drive: Drive, calendar?: Calendar) {
   const assigned = new Map(
     drive.result.optimized.matches.map((m) => [m.student, slots.get(m.slot)]),
   );
+  const locked = protectedStudents(drive);
   const prior: PriorRoster = new Map(
-    drive.students.map(({ id, name }) => [id, { name, slot: assigned.get(id) ?? null }]),
+    drive.students.map(({ id, name }) => [
+      id,
+      { name, slot: assigned.get(id) ?? null, locked: locked.has(id) },
+    ]),
   );
   return schedule(drive, false, prior, (id, s) => !!calendar.conflict(id, s));
 }

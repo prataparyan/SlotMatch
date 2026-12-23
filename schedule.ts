@@ -24,7 +24,10 @@ function validAvailability(t: unknown) {
       validTime(t.slice(11)))
   );
 }
-export type PriorRoster = ReadonlyMap<string, { name: string; slot: Interview | null }>;
+export type PriorRoster = ReadonlyMap<
+  string,
+  { name: string; topic?: string; slot: Interview | null; locked?: boolean }
+>;
 export function sameInterview(a: Interview, b: Interview) {
   return (
     slotStart(a) === slotStart(b) &&
@@ -43,6 +46,13 @@ export async function schedule(
   const ids = new Set<string>(),
     used = new Set<string>(),
     free = new Map<string, number[]>();
+  const locked = new Map<string, string>();
+  for (const [id, record] of prior ?? []) {
+    if (record.locked && record.slot)
+      locked.set(topic(record.slot.mentor) + '/' + slotStart(record.slot), id);
+  }
+  const reserved = new Map<number, string>();
+  const preserved = new Set<string>();
   slots.forEach((s, i) => {
     check(
       s &&
@@ -60,6 +70,7 @@ export async function schedule(
     check(!used.has(key), 'Overlapping slots for ' + s.mentor + ' at ' + s.time + '.');
     used.add(key);
     if (s.active) {
+      if (locked.has(key)) reserved.set(i, locked.get(key)!);
       for (const start of new Set([s.time, slotStart(s)])) {
         const slot = topic(s.topic) + '/' + start;
         if (!free.has(slot)) free.set(slot, []);
@@ -90,17 +101,20 @@ export async function schedule(
       .flatMap((time) => free.get(topic(s.topic) + '/' + time) || [])
       // Pre-allocated company sheets pair each student with the corresponding slot.
       .filter((slotIndex) => !fixed || slotIndex === i);
-    const options = [...new Set(candidates)]
-      .filter((v) => !excludes?.(s.id, slots[v]))
+    const record = prior?.get(s.id);
+    const compatible = [...new Set(candidates)].filter((v) => !excludes?.(s.id, slots[v]));
+    const options = compatible
+      .filter((v) => (record?.locked ? reserved.get(v) === s.id : !reserved.has(v)))
       .sort((a, b) => a - b);
-    if (candidates.length && !options.length) blocked.add(s.id);
+    if (candidates.length && !compatible.length) blocked.add(s.id);
     check(
       edges.length + options.length <= MAX_EDGES,
       'Too many eligible pairs. Split your drive into smaller groups.',
     );
-    eligible.push(options.length);
-    const record = prior?.get(s.id);
+    eligible.push(compatible.length);
     const old = record?.name === s.name ? record.slot : null;
+    if (record?.locked && old && options.some((v) => sameInterview(old, slots[v])))
+      preserved.add(s.id);
     for (const v of options) {
       const pair = i + 1 + ' ' + (v + 1);
       if (!reschedule) edges.push(pair);
@@ -116,6 +130,12 @@ export async function schedule(
       }
     }
   });
+  for (const id of locked.values()) {
+    check(
+      preserved.has(id),
+      'Reset the running or completed interview for ' + id + ' before moving or removing it.',
+    );
+  }
   const input =
     [students.length, slots.length, edges.length].join(' ') + '\n' + edges.join('\n') + '\n';
   const output = (await solve(input, [reschedule ? '--reschedule' : '--compare']))

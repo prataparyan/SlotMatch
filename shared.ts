@@ -41,6 +41,7 @@ export interface ExistingConflict extends ScheduleConflict {
 }
 export type InterviewState = Interview | 'waitlisted' | 'absent';
 export interface SchedulePreview {
+  lockedIds: string[];
   calendarVersion?: number;
   conflicts?: ScheduleConflict[];
   blocked?: boolean;
@@ -97,7 +98,15 @@ export interface DriveSummary {
 }
 export interface Drive extends DriveSummary, Timetable {
   result: Schedule;
+  live: (LiveInterview & { studentId: string })[];
 }
+export interface LiveInterview {
+  liveId: string;
+  checkedIn: boolean;
+  phase: 'scheduled' | 'running' | 'completed';
+  delay: number;
+}
+export type LiveAction = 'check-in' | 'delay' | 'start' | 'complete' | 'reset';
 export type ExtraSlot = Pick<Slot, 'topic' | 'date' | 'time'>;
 export interface CapacityPlan {
   version: number;
@@ -138,6 +147,7 @@ export interface CollegeDetails extends CollegeSummary {
   drives: CompanyDrive[];
 }
 export interface Placement {
+  live?: LiveInterview;
   id: string;
   company: string;
   drive: string;
@@ -154,6 +164,7 @@ export interface CollegeStudent {
   placements: Placement[];
 }
 export interface IssuedStudent {
+  live?: LiveInterview;
   id: string;
   name: string;
   drive: string;

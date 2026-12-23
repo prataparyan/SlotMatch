@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { CheckCircle2, Clock3, KeyRound, LogOut, UserRound, BookOpen } from 'lucide-react';
 import { times, clock } from './data.ts';
 import { PasswordButton } from './PasswordButton.tsx';
+import { CheckIn, Connection } from './LiveInterview.tsx';
 
 export function StudentNav({
   logout,
   changePassword,
   onError,
-}: StudentActions & { onError: (message: string) => void }) {
+}: Pick<StudentActions, 'logout' | 'changePassword'> & { onError: (message: string) => void }) {
   return (
     <nav>
       <div className="wrap studentNav">
@@ -31,6 +32,8 @@ export function StudentNav({
 
 export function StudentHome({
   student,
+  interview,
+  online,
   logout,
   changePassword,
 }: StudentActions & { student: IssuedStudent }) {
@@ -50,12 +53,15 @@ export function StudentHome({
           <span className="demo">Student</span>
           {name} · {id}
         </div>
-        <h1>My interview</h1>
+        <div className="liveHeading">
+          <h1>My interview</h1>
+          <Connection online={online} />
+        </div>
         <section aria-live="polite">
           <div className="sessionTime">
             <div className="row">
               {slot ? <CheckCircle2 /> : <Clock3 />}
-              {slot ? 'Scheduled' : 'Waitlisted'}
+              {slot ? 'Interview time' : 'Waitlisted'}
             </div>
             {slot ? (
               <>
@@ -70,6 +76,7 @@ export function StudentHome({
           </div>
           <div className="sessionDetails">
             <h3>{drive}</h3>
+            {student.live && <CheckIn state={student.live} interview={interview} />}
             <dl>
               <div>
                 <dt>

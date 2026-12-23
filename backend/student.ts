@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { requireInput as check } from '../runtime.ts';
 import { hashPassword } from './auth.ts';
 import { httpError } from './drives.ts';
+import { liveFields, progress } from './interviews.ts';
 
 // Resolve the roster row from the authenticated user, never from a client-supplied student ID.
 export async function studentSession(db: PrismaClient, user: Pick<User, 'id' | 'username'>) {
@@ -19,7 +20,7 @@ export async function studentSession(db: PrismaClient, user: Pick<User, 'id' | '
       drive: { select: { name: true } },
       assignments: {
         where: { strategy: 'optimized' },
-        select: { slot: { select: { time: true, mentor: true } } },
+        select: { ...liveFields, slot: { select: { time: true, mentor: true } } },
       },
     },
   });
@@ -34,6 +35,7 @@ export async function studentSession(db: PrismaClient, user: Pick<User, 'id' | '
       topic,
       drive: drive.name,
       slot: assignments[0]?.slot ?? null,
+      live: assignments[0] && progress(assignments[0]),
     },
   };
 }

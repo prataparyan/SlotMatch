@@ -45,6 +45,7 @@ export async function start(app: Express, port: number, name: string) {
         );
         resolve(server);
       });
+      app.locals.attachRealtime?.(server);
     });
   } catch (error) {
     await vite?.close();

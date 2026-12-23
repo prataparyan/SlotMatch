@@ -2,6 +2,7 @@ import type { PrismaClient, User } from '@prisma/client';
 import type { Placement } from '../shared.ts';
 import { requireInput as check } from '../runtime.ts';
 import { httpError } from './drives.ts';
+import { liveFields, progress } from './interviews.ts';
 
 export function clean(value: unknown) {
   return typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/gu, ' ') : '';
@@ -77,7 +78,7 @@ export async function placementSession(db: PrismaClient, user: Pick<User, 'id' |
           topic: true,
           assignments: {
             where: { strategy: 'optimized' },
-            select: { slot: { select: { time: true, mentor: true, date: true } } },
+            select: { ...liveFields, slot: { select: { time: true, mentor: true, date: true } } },
           },
         },
       },
@@ -95,6 +96,7 @@ export async function placementSession(db: PrismaClient, user: Pick<User, 'id' |
       topic: candidate?.topic ?? null,
       status: status === 'SHORTLISTED' ? (slot ? 'SCHEDULED' : 'WAITLISTED') : status,
       slot: slot ? { time: slot.time, mentor: slot.mentor } : null,
+      live: candidate?.assignments[0] && progress(candidate.assignments[0]),
     };
   });
   return {

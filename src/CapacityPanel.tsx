@@ -258,7 +258,7 @@ function CapacityDialog({
         JSON.stringify(verified.changes) !== JSON.stringify(preview.changes)
       )
         throw Error('The projected timetable changed. Reload and simulate again.');
-      await workspace.save(changes, verified.calendarVersion);
+      await workspace.save(changes, verified);
       applied();
       close();
     } catch (err) {

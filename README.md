@@ -41,7 +41,7 @@ Restart after editing C++ or server files. The server binds to loopback by defau
 1. Sign in as an organizer. Open **College → Try 100 students**. The app creates a sample college with a unique code and two companies. Note the college code.
 2. In **Company A**, select the counts to filter 100 records down to 90 eligible students, 50 applicants and 45 shortlisted students. All 45 have a slot in this example. Open the timetable to inspect the matching.
 3. In a private browser window choose **Register as a student**. Select the same college, enter enrollment ID `20` and name `Aryan Singh`, then choose **Check my details** and create a password. Company A and Company B already have interviews for this student.
-4. On return, use **Student sign in** with the college, full name and password. If names are duplicated, select **Use enrollment ID instead**. Changes to applications and assignments appear on focus or within 15 seconds while the page is visible.
+4. On return, use **Student sign in** with the college, full name and password. If names are duplicated, select **Use enrollment ID instead**. Keep the dashboard open to receive live updates to applications and assignments.
 
 ![College placements and roster](docs/college.png)
 
@@ -142,6 +142,17 @@ The [planner](backend/capacity.ts) starts with a maximum matching. It follows al
 
 For a company drive, the planner checks the current college calendar and minimum break before recommending capacity. It identifies gains from rematching alone and flags students who need different availability. A changed drive or calendar invalidates the preview. The planner uses existing interview days and respects the 2,000-slot and 500,000-pair limits. Fixed allocations stay under **College → Update sheet**.
 
+### Run interviews live
+
+1. As an owner or coordinator, open **Schedule → Optimized**. For a college drive, select the company under **College** and click **Open timetable**. The bar above the timetable counts students checked in, interviews in progress and completed interviews. Viewers can follow the status.
+2. In a separate browser profile or private window, sign in as a scheduled student. Choose **Check in** beside the appointment when ready. The organizer sees **Checked in** on that student's card. Check-in is available for any scheduled appointment, including a future date.
+3. Open the booked slot as the organizer. Enter 1–180 minutes and select **Report delay**. The student sees the delay alongside the original booking. Use **Clear delay** to withdraw the notice. A delay leaves the timetable and cross-company constraints unchanged.
+4. Choose **Start interview**, then **Mark completed**. Starting clears a delay. A running or completed appointment stays assigned during edits and imports. Use **Reset status** to correct a mistake before moving the appointment. This also clears check-in and delay.
+
+When you confirm a new or restored slot, the scheduler automatically promotes compatible waitlisted students. Affected students see their bookings and an in-app notice. Previews stay private. Completing an interview keeps its time occupied. Reimporting an unchanged appointment preserves its status, even if its slot ID changed. A new appointment starts with a fresh check-in.
+
+To try a promotion, issue a standalone login for Kunal Das (ST-106) on the original sample. Sign in as Kunal in a private window. As the owner, simulate the extra DSA slot at 10 AM, deselect the Web slot, enter the interviewer's name and click **Apply changes**. Kunal's waitlist screen should switch to his appointment without refreshing.
+
 ### Delete a drive
 
 Open **My drives** and choose **Delete** beside a drive you own. Check the drive name, then choose **Cancel** or **Delete permanently**. Export any records you need first. Deletion cannot be undone. If someone edits the drive during confirmation, reopen **My drives** to review the new version.
@@ -158,7 +169,7 @@ The authenticated endpoint `POST /api/change-password` accepts `currentPassword`
 
 College drives use student self-registration. On a standalone drive, as the owner, open **Students**, click the key beside a student and choose **Create student login**. Give that student the generated username and password privately. The password appears once. Use **Revoke student login** to invalidate it and any active sessions. You can then issue a replacement.
 
-Students use the usual sign-in page. They see only their own topic, mentor and 30-minute session in the optimized schedule, or their waitlist status. Schedule changes appear on focus and every 15 seconds while the page is visible. The greedy comparison is for organizers only.
+Students use the usual sign-in page. They see only their own topic, mentor and 30-minute session in the optimized schedule, or their waitlist status. The greedy comparison is for organizers only.
 
 Each student login is tied to one drive and roster entry. Rematching keeps it active. Removing the entry or changing its ID or name revokes the login, including during a spreadsheet import. Issue a fresh login after a name correction.
 
@@ -167,6 +178,12 @@ Each student login is tied to one drive and roster entry. Rematching keeps it ac
 Copy [`.env.example`](.env.example) to `.env` and set `DATABASE_URL` to a dedicated PostgreSQL database. The user must be able to apply migrations. Restart the app. Changing the URL selects a different database and does not copy existing data. Keep credentials out of Git and maintain separate database backups.
 
 Production mode (`NODE_ENV=production`) requires `DATABASE_URL`. For an HTTPS reverse proxy, set `APP_ORIGIN` to the exact public origin without a trailing slash and `COOKIE_SECURE=true`. Account registration is open, so restrict access to the app before using it for a private event.
+
+### Live connections
+
+Forward WebSocket upgrades for `/api/live/` to the same Node server as the API. [Socket.IO](backend/realtime.ts) checks the request origin and the existing session cookie. Each campus database has a separate connection registry. After a successful write, the server sends a signal (`schedule:changed` or `interview:changed`) without student details. The [client](src/live.ts) then requests its authorized view. It also refreshes on reconnection and when the window regains focus. While disconnected, a visible dashboard falls back to a check every 15 seconds.
+
+Notifications appear inside the open app. The registry runs in one Node process. Multiple replicas would need a shared event bus to deliver changes from each writer to connections on every replica.
 
 ## A 90-second walkthrough
 
@@ -202,6 +219,8 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | --- | --- |
 | `POST /api/drives` | Create a drive from a name, students and slots |
 | `GET /api/drives/:id` | Read the saved roster, version, access level and plans |
+| `GET /api/drives/:id/interviews` | Read authorized staff status for the optimized plan and the current drive version |
+| `POST /api/interviews/:liveId` | Send an `action`. Students can `check-in` for themselves. Owners and coordinators can `delay` with integer `minutes` (0 clears), `start`, `complete` or `reset` |
 | `GET /api/drives/:id/capacity` | As owner, inspect shortages, additional slots and current calendar version without saving |
 | `POST /api/drives/:id/preview` | Preview the same versioned roster as PUT without writing to the database |
 | `POST /api/campuses/:id/placements/preview` | Check a new or replacement company sheet against the college calendar |
@@ -210,6 +229,8 @@ Register or sign in via `POST /api/register` or `POST /api/login` with a JSON us
 | `DELETE /api/drives/:id` | As owner, send the current `version` to permanently delete just this drive |
 | `POST /api/drives/:id/student-login` | As owner, send studentId, version and action (`create` or `revoke`) |
 | `PUT /api/drives/:id/members` | As owner, send a username, current version and role (`VIEWER`, `COORDINATOR` or `REMOVE`) |
+
+Each status change returns a new `liveId`. A request with an outdated ID gets HTTP 409. When confirming a preview, send back its `lockedIds` alongside the drive and calendar versions so the server can detect a change to the set of protected appointments. A delay or check-in leaves the preview valid.
 
 College registration uses `GET /api/colleges` (public names and codes only), `POST /api/students/verify`, `POST /api/students/register` and `POST /api/students/login`. A student session returns only that student's placement information. College owners use `/api/campuses` for roster and company administration.
 

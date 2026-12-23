@@ -3,6 +3,7 @@ import {
   type Drive,
   type DriveInput,
   type DriveSummary,
+  type LiveAction,
   type Session,
   type StudentLogin,
   type SchedulePreview,
@@ -30,6 +31,8 @@ import { PasswordButton } from './PasswordButton.tsx';
 import { demo } from './data.ts';
 import { campuses } from './collegeDirectory.ts';
 import { campusOwner } from './campusOwner.ts';
+import { useLiveUpdates, studentUpdate, liveLabel } from './live.ts';
+import './live.css';
 
 const roleName = { OWNER: 'Owner', COORDINATOR: 'Coordinator', VIEWER: 'Viewer' };
 export function roster({ students, slots, name, sample }: DriveInput): DriveInput {
@@ -227,6 +230,13 @@ export function Workspace({
     [old, setOld] = useState(legacy);
   const [generation, key] = useState(0);
   const [deleted, setDeleted] = useState('');
+  const [notice, setNotice] = useState('');
+  const requestId = useRef(0);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 6500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const epoch = useRef(0);
   useEffect(() => {
     if (!deleted) return;
@@ -235,6 +245,7 @@ export function Workspace({
   }, [deleted]);
   function reset(reason: boolean) {
     epoch.current++;
+    setNotice('');
     setDeleted('');
     setDrive(null);
     setAccount({ username: null, drives: [] });
@@ -283,50 +294,76 @@ export function Workspace({
   useEffect(() => {
     connect();
   }, []);
-  useEffect(() => {
+  async function refreshLive() {
     if (!account?.username) return;
-    let cancelled = false;
-    const refresh = async () => {
-      if (document.hidden) return;
-      const token = epoch.current;
-      try {
-        const session = await api<Session>('session');
-        if (cancelled || token !== epoch.current) return;
-        if (
-          session.username !== account.username ||
-          session.role !== account.role ||
-          session.campusCode !== account.campusCode
-        ) {
-          reset(true);
-          return;
-        }
-        if (session.role === 'STUDENT') {
-          setAccount(session);
-          return;
-        }
-        if (!drive) {
-          if (session.drives.length) await connect();
-          return;
-        }
-        const current = session.drives.find((d) => d.id === drive.id);
-        if (!current) {
-          await connect();
-          return;
-        }
-        setAccount(session);
-        if (current.version !== drive.version) setChanged(true);
-      } catch {
-        /* Edits still require a successful versioned write. */
+    const request = ++requestId.current;
+    const token = epoch.current;
+    const current = () => request === requestId.current && token === epoch.current;
+    const session = await api<Session>('session');
+    if (!current()) return;
+    if (
+      session.username !== account.username ||
+      session.role !== account.role ||
+      session.campusCode !== account.campusCode
+    ) {
+      reset(true);
+      return;
+    }
+    if (session.role === 'STUDENT') {
+      if (account.role === 'STUDENT') {
+        const update = studentUpdate(account, session);
+        if (update) setNotice(update);
       }
-    };
-    const timer = setInterval(refresh, 15000);
-    window.addEventListener('focus', refresh);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [drive, account?.username, account?.role, account?.campusCode]);
+      setAccount(session);
+      return;
+    }
+    if (!drive) {
+      if (session.drives.length) await connect();
+      return;
+    }
+    const summary = session.drives.find((d) => d.id === drive.id);
+    if (!summary) {
+      await connect();
+      return;
+    }
+    if (summary.version !== drive.version) {
+      // Keep open forms on their original version. The editor can explicitly reload.
+      setChanged(true);
+      return;
+    }
+    const status = await api<Pick<Drive, 'live' | 'version'>>('drives/' + drive.id + '/interviews');
+    if (!current()) return;
+    if (status.version !== drive.version) {
+      setChanged(true);
+      return;
+    }
+    const previous = new Map(drive.live.map((x) => [x.studentId, x.liveId]));
+    const change = status.live.find((x) => previous.get(x.studentId) !== x.liveId);
+    if (change) {
+      const person = drive.students.find((s) => s.id === change.studentId);
+      if (person) setNotice(person.name + ' · ' + liveLabel(change));
+      setDrive({ ...drive, live: status.live });
+    }
+  }
+  const online = useLiveUpdates(
+    account?.username ? [account.campusCode, account.username, account.role].join('/') : '',
+    refreshLive,
+  );
+  const alert = notice && (
+    <div className="liveNotice" role="status">
+      {notice}
+      <button aria-label="Dismiss notification" onClick={() => setNotice('')}>
+        ×
+      </button>
+    </div>
+  );
+  async function interview(id: string, action: LiveAction, minutes?: number) {
+    try {
+      await api('interviews/' + id, 'POST', { action, minutes });
+    } finally {
+      await refreshLive();
+    }
+  }
 
   if (error)
     return (
@@ -351,10 +388,16 @@ export function Workspace({
   }
   if (account.role === 'STUDENT') {
     const { student } = account;
-    return 'placements' in student ? (
-      <Placements student={student} logout={logout} changePassword={changePassword} />
-    ) : (
-      <StudentHome student={student} logout={logout} changePassword={changePassword} />
+    const actions = { logout, changePassword, online, interview };
+    return (
+      <>
+        {'placements' in student ? (
+          <Placements student={student} {...actions} />
+        ) : (
+          <StudentHome student={student} {...actions} />
+        )}
+        {alert}
+      </>
     );
   }
   async function send<T = unknown>(path: string, method?: string, payload?: unknown): Promise<T> {
@@ -378,6 +421,8 @@ export function Workspace({
     return drive;
   }
   const controls: WorkspaceActions = {
+    online,
+    interview,
     isolated,
     username: account.username,
     campus: send,
@@ -418,10 +463,15 @@ export function Workspace({
         calendarVersion,
       });
     },
-    save: async (data, calendarVersion) => {
+    save: async (data, preview) => {
       const { id, version } = currentDrive();
       display(
-        await send<Drive>('drives/' + id, 'PUT', { ...roster(data), version, calendarVersion }),
+        await send<Drive>('drives/' + id, 'PUT', {
+          ...roster(data),
+          version,
+          calendarVersion: preview?.calendarVersion,
+          lockedIds: preview?.lockedIds,
+        }),
       );
     },
     share: async (username, role) => {
@@ -433,6 +483,7 @@ export function Workspace({
   return (
     <React.Fragment key={generation}>
       {children(drive, controls)}
+      {alert}
       {deleted && (
         <div className="driveToast" role="status">
           <Check /> Deleted “{deleted}”

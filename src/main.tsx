@@ -52,6 +52,7 @@ import './campus.css';
 import { College, FileInput } from './College.tsx';
 import { dayLabel } from './CampusStudent.tsx';
 import { CapacityPanel } from './CapacityPanel.tsx';
+import { Connection, InterviewPanel, LiveBadge } from './LiveInterview.tsx';
 const group = (a: string[]) => [...new Set(a)];
 const newId = () => crypto.randomUUID().slice(0, 8);
 type Page = 'Schedule' | 'Students' | 'Mentors' | 'College' | 'My drives';
@@ -141,6 +142,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
   const slotById = new Map(slots.map((s) => [s.id, s])),
     byId = new Map(students.map((s) => [s.id, s]));
   const bySlot = new Map(plan?.matches.map((m) => [m.slot, byId.get(m.student)]));
+  const live = new Map(mode === 'optimized' ? data?.live.map((s) => [s.studentId, s]) : []);
   const byStudent = new Map(plan?.matches.map((m) => [m.student, slotById.get(m.slot)]));
   const reasons = new Map(plan?.waiting.map((w) => [w.student, w.reason]));
   const gain = (result?.optimized.matches.length || 0) - (result?.greedy.matches.length || 0);
@@ -160,6 +162,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     ),
   );
   const [kind, item] = dialog ?? ([undefined, undefined] as const);
+  const currentInterview = kind === 'slot' ? live.get(bySlot.get(item.id)?.id ?? '') : undefined;
   const save = async (
     next: DriveInput | Promise<DriveInput>,
     action: string,
@@ -171,8 +174,8 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
     fail('');
     try {
       const changes = await next;
-      const confirm = async (calendarVersion?: number) => {
-        await workspace.save(changes, calendarVersion);
+      const confirm = async (review?: Review['preview']) => {
+        await workspace.save(changes, review);
         undo(isUndo ? null : data);
         close();
         search('');
@@ -182,7 +185,7 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
       if (kind === 'name' && !data?.company) await confirm();
       else {
         const preview = await workspace.preview(changes);
-        setReview({ action, preview, confirm: () => confirm(preview.calendarVersion) });
+        setReview({ action, preview, confirm: () => confirm(preview) });
       }
     } catch (e) {
       fail(errorMessage(e));
@@ -581,6 +584,24 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                     />
                   )}
                 <section className="panel">
+                  {page === 'Schedule' && mode === 'optimized' && live.size > 0 && (
+                    <div className="liveBar">
+                      <Connection online={workspace.online} />
+                      <span>
+                        {data.live.filter((s) => s.checkedIn && s.phase === 'scheduled').length}{' '}
+                        checked in
+                      </span>
+                      <span>
+                        {data.live.filter((s) => s.phase === 'running').length} in progress
+                      </span>
+                      <span>
+                        {data.live.filter((s) => s.phase === 'completed').length} completed
+                      </span>
+                      {data.role !== 'VIEWER' && (
+                        <small>Open a booked slot to update its status.</small>
+                      )}
+                    </div>
+                  )}
                   <header className="tools">
                     {page === 'Schedule' ? (
                       <div className="tabs">
@@ -661,7 +682,14 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                                     <td key={m}>
                                       {s ? (
                                         <button
-                                          disabled={!editable}
+                                          disabled={
+                                            !editable &&
+                                            !(
+                                              data.role !== 'VIEWER' &&
+                                              student &&
+                                              mode === 'optimized'
+                                            )
+                                          }
                                           onClick={() => open('slot', s)}
                                           className={
                                             'card color' +
@@ -673,6 +701,12 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
                                             <>
                                               <strong>{student.name}</strong>
                                               <small>{student.id}</small>
+                                              {live.has(student.id) &&
+                                                (live.get(student.id)!.checkedIn ||
+                                                  live.get(student.id)!.delay > 0 ||
+                                                  live.get(student.id)!.phase !== 'scheduled') && (
+                                                  <LiveBadge state={live.get(student.id)!} />
+                                                )}
                                             </>
                                           ) : s.active ? (
                                             <>
@@ -950,26 +984,38 @@ function App({ data, workspace }: { data: Drive | null; workspace: WorkspaceActi
               <p>
                 {item.topic} · {bySlot.get(item.id)?.name || (item.active ? 'Open' : 'Cancelled')}
               </p>
-              {bySlot.has(item.id) && (
-                <button className="full" onClick={() => open('student', bySlot.get(item.id))}>
-                  Edit student availability <ChevronRight />
-                </button>
+              {currentInterview && data.role !== 'VIEWER' && (
+                <InterviewPanel
+                  key={currentInterview.liveId}
+                  state={currentInterview}
+                  interview={workspace.interview}
+                />
               )}
-              <button className="full" disabled={busy} onClick={() => toggle([item])}>
-                {item.active ? 'Preview cancellation' : 'Preview restoration'} <ArrowLeftRight />
-              </button>
-              <button
-                className="full danger"
-                disabled={busy}
-                onClick={() =>
-                  update(
-                    { slots: slots.filter((s) => s !== item) },
-                    'Remove ' + clock(slotStart(item)) + ' for ' + item.mentor,
-                  )
-                }
-              >
-                Remove slot <Trash2 />
-              </button>
+              {editable && (!currentInterview || currentInterview.phase === 'scheduled') && (
+                <>
+                  {bySlot.has(item.id) && (
+                    <button className="full" onClick={() => open('student', bySlot.get(item.id))}>
+                      Edit student availability <ChevronRight />
+                    </button>
+                  )}
+                  <button className="full" disabled={busy} onClick={() => toggle([item])}>
+                    {item.active ? 'Preview cancellation' : 'Preview restoration'}{' '}
+                    <ArrowLeftRight />
+                  </button>
+                  <button
+                    className="full danger"
+                    disabled={busy}
+                    onClick={() =>
+                      update(
+                        { slots: slots.filter((s) => s !== item) },
+                        'Remove ' + clock(slotStart(item)) + ' for ' + item.mentor,
+                      )
+                    }
+                  >
+                    Remove slot <Trash2 />
+                  </button>
+                </>
+              )}
             </>
           )}
           {kind === 'confirmMentor' && (

@@ -10,6 +10,7 @@ export async function savedSchedule(tx: Prisma.TransactionClient, where: Prisma.
     relationLoadStrategy: 'join',
     select: {
       version: true,
+      name: true,
       fixed: true,
       companyId: true,
       company: { select: { college: { select: { id: true, version: true, breakMinutes: true } } } },
@@ -19,9 +20,13 @@ export async function savedSchedule(tx: Prisma.TransactionClient, where: Prisma.
         select: {
           id: true,
           name: true,
+          topic: true,
           assignments: {
             where: { strategy: 'optimized' },
-            select: { slot: { select: { mentor: true, time: true, topic: true, date: true } } },
+            select: {
+              phase: true,
+              slot: { select: { mentor: true, time: true, topic: true, date: true } },
+            },
           },
         },
       },
@@ -30,9 +35,17 @@ export async function savedSchedule(tx: Prisma.TransactionClient, where: Prisma.
   if (!drive) return null;
   const { students, ...info } = drive;
   const roster: PriorRoster = new Map(
-    students.map(({ id, name, assignments }) => {
+    students.map(({ id, name, topic, assignments }) => {
       const slot = assignments[0]?.slot;
-      return [id, { name, slot: slot ? { ...slot, date: slot.date || undefined } : null }];
+      return [
+        id,
+        {
+          name,
+          topic,
+          locked: !!slot && assignments[0].phase !== 'scheduled',
+          slot: slot ? { ...slot, date: slot.date || undefined } : null,
+        },
+      ];
     }),
   );
   return { ...info, roster };
@@ -73,6 +86,10 @@ export function compareSchedules(
   }
   return {
     ...proposed.calendar,
+    lockedIds: [...roster]
+      .filter(([, entry]) => entry.locked)
+      .map(([id]) => id)
+      .sort(),
     before,
     after: matches.length,
     waiting: waiting.length,

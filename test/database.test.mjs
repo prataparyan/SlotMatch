@@ -230,6 +230,7 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       );
       await student('POST', 'login', creds);
       const session = await student('GET', 'session?studentId=ST-102');
+      assert.match(session.student.live.liveId, /^[0-9a-f-]{36}$/);
       assert.deepEqual(session, {
         username,
         role: 'STUDENT',
@@ -239,6 +240,12 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
           drive: drive.name,
           topic: 'DSA',
           slot: { time: '11:00', mentor: 'Kabir Sethi' },
+          live: {
+            liveId: session.student.live.liveId,
+            phase: 'scheduled',
+            checkedIn: false,
+            delay: 0,
+          },
         },
       });
       await student('GET', url, undefined, 403);
@@ -264,7 +271,10 @@ test('PostgreSQL drive lifecycle', { timeout: 90000 }, async (t) => {
       drive = await owner('GET', url);
       assert.equal((await student('GET', 'session')).student.slot, null);
       drive = await owner('PUT', url, { ...drive, slots: before });
-      assert.deepEqual(await student('GET', 'session'), session);
+      const restored = await student('GET', 'session');
+      assert.notEqual(restored.student.live.liveId, session.student.live.liveId);
+      session.student.live.liveId = restored.student.live.liveId;
+      assert.deepEqual(restored, session);
       const newPassword = randomUUID();
       await student('POST', 'change-password', { currentPassword: password, newPassword });
       assert.deepEqual(await student('GET', 'session'), session);

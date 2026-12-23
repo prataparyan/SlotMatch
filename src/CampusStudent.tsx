@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from './utils.ts';
 import { StudentNav } from './Student.tsx';
+import { CheckIn, Connection } from './LiveInterview.tsx';
 import { namedCampus } from './collegeDirectory.ts';
 import { clock, times } from './data.ts';
 
@@ -281,6 +282,8 @@ export function StudentAccess({
 
 export function Placements({
   student,
+  online,
+  interview,
   logout,
   changePassword,
 }: StudentActions & { student: CollegeStudent }) {
@@ -316,13 +319,14 @@ export function Placements({
             <CalendarDays />
             <div>
               <strong>{scheduled.length}</strong>{' '}
-              {scheduled.length === 1 ? 'interview' : 'interviews'} scheduled
+              {scheduled.length === 1 ? 'interview booking' : 'interview bookings'}
             </div>
           </div>
         </div>
         <section className="panel">
           <header className="tools">
             <h2>My placements</h2>
+            <Connection online={online} />
             <div className="tabs">
               <button
                 className={filter === 'all' ? 'selected' : ''}
@@ -372,7 +376,11 @@ export function Placements({
                   </>
                 )}
               </div>
-              <Status value={p.status} />
+              {p.live ? (
+                <CheckIn state={p.live} interview={interview} />
+              ) : (
+                <Status value={p.status} />
+              )}
             </article>
           ))}
           {!ordered.length && (
