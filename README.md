@@ -16,7 +16,18 @@ The demo runs in one browser tab. **Reset demo** restores the sample. The live a
 
 **Use synthetic data only.** In the full app, student registration checks a name and enrollment ID. Anyone who knows both could claim an unregistered record. Verify identity through a college-controlled channel and restrict organizer registration before using real records. Email and OTP verification are disabled.
 
-![SlotMatch sample timetable](docs/preview.png)
+## Light and dark mode
+
+Open the [live app](https://slotmatch-u7ax.onrender.com) and select the **moon** in the top-right corner to try dark mode before signing in. Select the **sun** to switch back. The same button works on the student dashboard, staff pages, placement analytics and Algorithm Lab. Switching themes keeps your current page and any unfinished form entries.
+
+SlotMatch starts in light mode. Your browser remembers the [theme preference](src/ThemeToggle.tsx) in `localStorage` and syncs it across tabs on the same site. If browser storage is blocked, the switch still works until you reload.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/preview-dark.png">
+  <img src="docs/preview.png" alt="Sample timetable with 19 of 21 students scheduled and two recommended slots that would clear the waitlist.">
+</picture>
+
+View the timetable in [light mode](docs/preview.png) or [dark mode](docs/preview-dark.png).
 
 ## What placement teams can do
 
@@ -27,6 +38,7 @@ The demo runs in one browser tab. **Reset demo** restores the sample. The live a
 | [Reduce the waitlist](#plan-extra-interview-slots) | Identify bottlenecks by topic and time. Simulate extra slots to see exactly how many more students can attend. |
 | [Run interviews live](#run-interviews-live) | Students check in, staff report delays and mark interviews complete, and affected dashboards refresh through Socket.IO. |
 | [Compare drives](#placement-analytics) | Track shortlisting, completion, utilization, cancellations and peak hours. Compare two saved drives or export the report as CSV. |
+| [Explain a match](#algorithm-lab) | Step through breadth-first and depth-first searches to see how an augmenting path lets one more student attend. |
 | [Keep campuses separate](#hosted-campuses) | Each college has its own PostgreSQL database, role, accounts, sessions and audit history. |
 
 ## Architecture
@@ -62,6 +74,8 @@ flowchart TD
 3. **Refresh.** [Socket.IO](backend/realtime.ts) signals affected clients after commit. Clients fetch their authorized view over HTTP. The signal contains no student records.
 
 ### How the public demo works
+
+The public demo is a separate static site. After a UI change, rebuild and publish `build/demo/` separately from the Render deployment.
 
 The [demo](src/demo) runs the same C++ solver in the browser via WebAssembly. Analytics compares the editable drive with a fixed synthetic drive. For sign-in, spreadsheet uploads, persistent storage and live updates across devices, use the [full app](https://slotmatch-u7ax.onrender.com) or [run a local copy](#run-locally).
 
