@@ -12,7 +12,7 @@ import {
 import { api } from './utils.ts';
 import { StudentNav } from './Student.tsx';
 import { CheckIn, Connection } from './LiveInterview.tsx';
-import { namedCampus } from './collegeDirectory.ts';
+import { namedCampus, shortCampusName } from './collegeDirectory.ts';
 import { clock, times } from './data.ts';
 
 type StudentStep = 'login' | 'verify' | 'password';
@@ -139,7 +139,7 @@ export function StudentAccess({
               <option value="">{colleges ? 'Select your college' : 'Loading…'}</option>
               {colleges?.map((c) => (
                 <option key={c.code} value={c.code}>
-                  {namedCampus(c.code) ? c.name : c.name + ' · ' + c.code}
+                  {namedCampus(c.code) ? shortCampusName(c) : c.name + ' · ' + c.code}
                 </option>
               ))}
             </select>
@@ -150,7 +150,7 @@ export function StudentAccess({
             <div>
               <strong>{details.name}</strong>
               <small>
-                {match?.name} · {details.enrollmentId}
+                {match && shortCampusName(match)} · {details.enrollmentId}
               </small>
             </div>
           </div>

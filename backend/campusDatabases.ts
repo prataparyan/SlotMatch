@@ -44,6 +44,19 @@ async function provision(url: string, folder: string) {
   }
 }
 
+export async function verifyCampus(prisma: PrismaClient, code: string) {
+  const records = await prisma.college.findMany({
+    select: { code: true, owner: { select: { username: true, studentOnly: true } } },
+  });
+  if (
+    records.length !== 1 ||
+    records[0].code !== code ||
+    records[0].owner.studentOnly ||
+    records[0].owner.username !== campusOwner(code)
+  )
+    throw Error('Unexpected owner or college in ' + dbNames.get(code) + '.');
+}
+
 export async function campusDatabases(folder = campusFolder, { create = false } = {}) {
   const initialized = existsSync(join(folder, 'pgdata', 'PG_VERSION'));
   if (initialized === create)
@@ -72,17 +85,7 @@ export async function campusDatabases(folder = campusFolder, { create = false } 
       url.pathname = '/' + name;
       const { prisma } = await database({ url: url.href });
       clients.set(code, prisma);
-      if (!create) {
-        const records = await prisma.college.findMany({
-          select: { code: true, owner: { select: { username: true } } },
-        });
-        if (
-          records.length !== 1 ||
-          records[0].code !== code ||
-          records[0].owner.username !== campusOwner(code)
-        )
-          throw Error('Unexpected owner or college in ' + name + '.');
-      }
+      if (!create) await verifyCampus(prisma, code);
     }
     return { prisma: clients, close };
   } catch (error) {

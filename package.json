@@ -11,6 +11,7 @@
     "build": "npm run typecheck && npm run compile && vite build",
     "build:demo": "npm run typecheck && node --experimental-strip-types scripts/build-demo.ts",
     "start": "npm run build && node --experimental-strip-types server.ts",
+    "start:neon": "npm run build && node --experimental-strip-types --env-file=.env.campuses server.ts --neon",
     "serve": "node --experimental-strip-types server.ts",
     "setup:colleges": "node --experimental-strip-types scripts/setup-colleges.ts",
     "split:colleges": "node --experimental-strip-types scripts/split-colleges.ts",
@@ -25,6 +26,8 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.0",
     "@fontsource-variable/space-grotesk": "^5.2.0",
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "embedded-postgres": "19.0.0-beta.20",

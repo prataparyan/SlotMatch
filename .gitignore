@@ -8,3 +8,4 @@ build/
 .slotmatch/
 .env.*
 !.env.example
+.neon

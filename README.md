@@ -146,7 +146,7 @@ Noida keeps the original organizer password and standalone drives. Guna and Sola
 
 Each database has its own PostgreSQL role, users, sessions, students, drives and assignments. They run on one local PostgreSQL instance. The shared entry page lists the three campus names. After sign-in, the selected database verifies the session on every request. College management is limited to that campus, and sharing is local to its own accounts.
 
-The active cluster is in `.slotmatch/campuses/`. Keep `.slotmatch/campuses.enabled` with it. The previous `.slotmatch/pgdata/` is an offline snapshot and receives no further changes. The split applies to the local demo only. Setting `DATABASE_URL` selects the existing single-database configuration.
+The active cluster is in `.slotmatch/campuses/`. Keep `.slotmatch/campuses.enabled` with it. The previous `.slotmatch/pgdata/` is an offline snapshot and receives no further changes. The split command migrates local data only. See [hosted campuses](#hosted-campuses) for separate remote databases.
 
 ### Import your own sheets
 
@@ -252,7 +252,23 @@ Each student login is tied to one drive and roster entry. Rematching keeps it ac
 
 Copy [`.env.example`](.env.example) to `.env` and set `DATABASE_URL` to a dedicated PostgreSQL database. The user must be able to apply migrations. Restart the app. Changing the URL selects a different database and does not copy existing data. Keep credentials out of Git and maintain separate database backups.
 
-Production mode (`NODE_ENV=production`) requires `DATABASE_URL`. For an HTTPS reverse proxy, set `APP_ORIGIN` to the exact public origin without a trailing slash and `COOKIE_SECURE=true`. Account registration is open, so restrict access to the app before using it for a private event.
+Production mode (`NODE_ENV=production`) requires either `DATABASE_URL` or the three campus URLs below. For an HTTPS reverse proxy, set `APP_ORIGIN` to the exact public origin without a trailing slash and `COOKIE_SECURE=true`. Account registration is open, so restrict access to the app before using it for a private event.
+
+### Hosted campuses
+
+Use three databases on one PostgreSQL instance. Each database needs one college and its owner from the campus table above. Keep student data synthetic while email verification is disabled.
+
+| Secret | Database and runtime role |
+| --- | --- |
+| `NOIDA_DATABASE_URL` | `slotmatch_noida` |
+| `SOLAN_DATABASE_URL` | `slotmatch_solan` |
+| `GUNA_DATABASE_URL` | `slotmatch_guna` |
+
+Use the pooled URLs for these roles in the server's environment. Leave `DATABASE_URL` and `DATABASE_URL_UNPOOLED` unset in this mode. Keep the admin connection from Neon CLI in the ignored `.env.local` file. Never put admin credentials in the frontend or the hosted app.
+
+Before each schema update, back up the databases. Apply `npm run db:migrate` separately to each campus with `DATABASE_URL` set to its direct admin connection in a private shell. The runtime roles need connection access only to their own campus, usage on the public schema, read/write access to application tables and read-only access to `_prisma_migrations`. The server checks the campus, owner, permissions and applied migrations before serving traffic.
+
+For local testing of these hosted databases, put the three secrets in a private `.env.campuses` file and run `npm run start:neon`. Set `PORT=4211` if the local app already uses 4210. If the system resolver fails to find the Neon hosts, `npm run start:neon -- --public-dns` opts into Cloudflare DNS over HTTPS for just the Neon hostnames at startup. TLS still verifies the original hostname. Restart the process to resolve fresh addresses. The regular `npm start` command does not load `.env.campuses`.
 
 ### Load testing and query plans
 

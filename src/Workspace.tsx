@@ -31,7 +31,7 @@ import { StudentAccess, Placements } from './CampusStudent.tsx';
 import { StudentHome } from './Student.tsx';
 import { PasswordButton } from './PasswordButton.tsx';
 import { demo } from './data.ts';
-import { campuses } from './collegeDirectory.ts';
+import { campuses, shortCampusName } from './collegeDirectory.ts';
 import { campusOwner } from './campusOwner.ts';
 import { useLiveUpdates, studentUpdate, liveLabel } from './live.ts';
 import './live.css';
@@ -143,7 +143,7 @@ function SignIn({
                     <option value="">Select your college</option>
                     {campuses.map((c) => (
                       <option key={c.code} value={c.code}>
-                        {c.code === 'JIIT-NOIDA' ? 'JIIT Noida' : c.name}
+                        {shortCampusName(c)}
                       </option>
                     ))}
                   </select>

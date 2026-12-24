@@ -2,18 +2,27 @@ import { existsSync } from 'node:fs';
 import { api } from './backend/api.ts';
 import { database } from './backend/database.ts';
 import { campusDatabases, isSplit } from './backend/campusDatabases.ts';
+import { hostedCampuses, campusUrls } from './backend/hostedCampuses.ts';
 import { start } from './runtime.ts';
-if (existsSync('.env')) process.loadEnvFile('.env');
+const neon = process.argv.includes('--neon');
+if (!neon && existsSync('.env')) process.loadEnvFile('.env');
+const urls = campusUrls(process.env);
+if (neon && !urls) throw Error('Configure all three campus databases in .env.campuses.');
 const port = Number(process.env.PORT || 4210);
-if (!process.env.DATABASE_URL && process.env.NODE_ENV === 'production') {
-  throw Error('Configure DATABASE_URL for production.');
+if (!urls && !process.env.DATABASE_URL && process.env.NODE_ENV === 'production') {
+  throw Error('Configure DATABASE_URL or all three campus database URLs for production.');
 }
 console.log(
-  'Preparing ' + (process.env.DATABASE_URL ? 'configured' : 'project-local') + ' PostgreSQL…',
+  'Preparing ' +
+    (urls || process.env.DATABASE_URL ? 'configured' : 'project-local') +
+    ' PostgreSQL…',
 );
-const split = !process.env.DATABASE_URL && isSplit();
-const db = split ? await campusDatabases() : await database({ url: process.env.DATABASE_URL });
-if (split) console.log('Separate Noida, Guna and Solan databases ready.');
+const db = urls
+  ? await hostedCampuses(urls, neon && process.argv.includes('--public-dns'))
+  : !process.env.DATABASE_URL && isSplit()
+    ? await campusDatabases()
+    : await database({ url: process.env.DATABASE_URL });
+if (db.prisma instanceof Map) console.log('Separate Noida, Guna and Solan databases ready.');
 try {
   const server = await start(api(db.prisma), port, 'SlotMatch');
   server.on('close', () => db.close());
