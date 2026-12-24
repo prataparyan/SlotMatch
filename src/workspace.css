@@ -5,14 +5,35 @@
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: 3vw;
-  background: radial-gradient(ellipse at 10% 20%, #ecebff, transparent 50%), #f6f7fc;
+  padding: 68px 3vw 24px;
+  background:
+    radial-gradient(ellipse at 10% 20%, var(--accent-soft), transparent 50%), var(--canvas);
+}
+/* On wide screens the switch fits beside the panel, even on short laptop displays. */
+@media (min-width: 1160px) {
+  .entryPage {
+    padding-block: 20px;
+  }
+}
+.entryPage > .themeToggle,
+.entryError > .themeToggle {
+  position: absolute;
+  top: 16px;
+  right: max(16px, 3.5%);
+}
+.entryError {
+  padding-top: 68px;
+}
+[data-theme='dark'] .entryPage {
+  background:
+    radial-gradient(ellipse at 12% 10%, #252052, transparent 54%),
+    radial-gradient(ellipse at 90% 90%, #132e40, transparent 49%), var(--canvas);
 }
 .loginPanel {
   display: grid;
   grid-template-columns: 1fr 1fr;
   width: min(960px, 100%);
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: 0 16px 70px #37347b14;
   border-radius: 26px;
@@ -35,6 +56,16 @@
   border: 1px solid #fff7;
   border-radius: 11px;
 }
+[data-theme='dark'] .intro {
+  background:
+    radial-gradient(ellipse at 100% 100%, #5744b6, transparent 66%),
+    linear-gradient(145deg, #262053, #362d80);
+}
+[data-theme='dark'] .illustration {
+  box-shadow:
+    0 12px 32px #110d393d,
+    0 0 0 1px #ffffff18;
+}
 .intro h1 {
   font-size: clamp(29px, 3vw, 39px);
   line-height: 1.12;
@@ -50,9 +81,9 @@
   display: grid;
   gap: 6px;
   padding: 18px;
-  background: #fff;
+  background: var(--surface);
   border-radius: 16px;
-  color: #494c73;
+  color: var(--secondary);
   box-shadow: 0 14px 25px #3026c344;
 }
 .sampleRow {
@@ -64,7 +95,7 @@
 }
 .sampleRow b {
   font-size: 12px;
-  color: #686c85;
+  color: var(--muted);
   padding: 0 5px 5px;
 }
 .sampleRow span {
@@ -73,13 +104,13 @@
 }
 .sampleRow span + span {
   border-radius: 6px;
-  background: #f0eeff;
-  color: #5149c5;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   border-left: 3px solid #8575ff;
 }
 .sampleRow span:last-child {
-  background: #e3f7f4;
-  color: #126e63;
+  background: var(--success-soft);
+  color: var(--success);
   border-color: #23b9aa;
 }
 .loginForm {
@@ -112,7 +143,7 @@
   color: var(--accent);
   display: grid;
   place-items: center;
-  background: #eeedff;
+  background: var(--accent-soft);
   margin-bottom: 20px;
   border-radius: 14px;
   width: 46px;
@@ -132,15 +163,15 @@
   margin-top: 14px;
 }
 .notice {
-  background: #edebff;
-  color: #49429d;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   padding: 10px 15px;
   border-radius: 12px;
   flex-wrap: wrap;
 }
 .notice button {
   color: inherit;
-  border-color: #dedafb;
+  border-color: var(--accent-line);
   padding: 8px 12px;
 }
 .drivePanel .full span {
@@ -154,7 +185,7 @@
   margin-top: 12px;
 }
 .activityLog > button {
-  background: #f7f7ff;
+  background: var(--accent-faint);
   color: var(--accent);
   border: 0;
   width: 100%;
@@ -196,7 +227,7 @@
   min-width: 0;
 }
 .deleteDrive {
-  color: #b02846;
+  color: var(--danger);
   background: transparent;
   border-color: transparent;
   padding: 10px 8px;
@@ -205,8 +236,8 @@
 }
 .deleteDrive:hover,
 .deleteDialog header span {
-  background: #fff0f3;
-  color: #b02846;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .deleteDialog {
   overflow-wrap: anywhere;
@@ -250,7 +281,7 @@
   gap: 10px;
   padding: 12px 18px;
   border-radius: 12px;
-  background: var(--ink);
+  background: var(--toast);
   color: white;
   width: max-content;
   max-width: 90%;
@@ -273,7 +304,7 @@
 }
 .accessRow select {
   font: inherit;
-  background: white;
+  background: var(--field);
   padding: 9px;
   color: inherit;
   border-radius: 8px;
@@ -315,7 +346,7 @@
 }
 @media (max-width: 760px) {
   .entryPage {
-    padding: 18px;
+    padding: 68px 18px 18px;
   }
   .loginPanel {
     display: block;
@@ -346,6 +377,7 @@
   nav .brand {
     font-size: 21px;
     gap: 6px;
+    margin-right: auto;
   }
   nav .brand img {
     width: 30px;
@@ -371,7 +403,7 @@
     padding: 20px;
   }
   .entryPage {
-    padding: 10px;
+    padding-inline: 10px;
   }
   .title .actions button {
     font-size: 12px;
@@ -381,8 +413,10 @@
 }
 
 nav > .studentNav {
-  justify-content: space-between;
   padding-block: 12px;
+}
+.studentNav .row {
+  margin-left: auto;
 }
 .userRow > div {
   min-width: 0;
@@ -424,7 +458,7 @@ nav > .studentNav {
   gap: 10px;
 }
 .passwordDialog [role='status'] svg {
-  color: #087c63;
+  color: var(--success);
   flex-shrink: 0;
 }
 @media (max-width: 525px) {
@@ -439,10 +473,14 @@ nav > .studentNav {
     display: none;
   }
 }
-@media (max-width: 390px) {
-  .studentNav .brand {
-    font-size: 0;
-    gap: 0;
+@media (max-width: 455px) {
+  .studentNav .row {
+    order: 1;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .studentNav .row button {
+    flex: 1;
   }
 }
 .appointment {
@@ -451,14 +489,14 @@ nav > .studentNav {
   overflow-wrap: anywhere;
 }
 .appointment > .row {
-  color: #545d76;
+  color: var(--secondary);
   font-weight: 600;
 }
 .appointment h1 {
   margin: 12px 0 22px;
 }
 .appointment section {
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: 0 12px 44px #37347b0e;
   border-radius: 20px;
@@ -478,7 +516,7 @@ nav > .studentNav {
       #ffffff0d 43% 55%,
       transparent 55%
     ),
-    linear-gradient(120deg, #4838c7, #6956ee);
+    linear-gradient(120deg, var(--hero-start), var(--hero-end));
 }
 .sessionTime .row {
   font-weight: 650;
@@ -509,7 +547,7 @@ nav > .studentNav {
   padding-bottom: 0;
 }
 .sessionDetails dt {
-  color: #626a80;
+  color: var(--muted);
 }
 .sessionDetails dd {
   font-weight: 650;

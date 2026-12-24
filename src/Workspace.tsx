@@ -30,6 +30,7 @@ import { api, useDialog } from './utils.ts';
 import { StudentAccess, Placements } from './CampusStudent.tsx';
 import { StudentHome } from './Student.tsx';
 import { PasswordButton } from './PasswordButton.tsx';
+import { ThemeToggle } from './ThemeToggle.tsx';
 import { demo } from './data.ts';
 import { campuses, shortCampusName } from './collegeDirectory.ts';
 import { campusOwner } from './campusOwner.ts';
@@ -83,6 +84,7 @@ function SignIn({
   }
   return (
     <main className="entryPage">
+      <ThemeToggle />
       <div className="loginPanel">
         <section className="intro">
           <div className="brand">
@@ -372,15 +374,17 @@ export function Workspace({
 
   if (error)
     return (
-      <main className="wrap">
+      <main className="wrap entryError">
+        <ThemeToggle />
         <p className="alert">{error}</p>
         <button onClick={connect}>Retry</button>
       </main>
     );
   if (!account)
     return (
-      <div className="entryPage" role="status">
-        Opening SlotMatch…
+      <div className="entryPage">
+        <ThemeToggle />
+        <span role="status">Opening SlotMatch…</span>
       </div>
     );
   if (!account.username) return <SignIn connect={connect} expired={expired} isolated={isolated} />;

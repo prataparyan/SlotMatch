@@ -1,0 +1,110 @@
+:root {
+  color-scheme: light;
+  --canvas: #f7f8fc;
+  --surface: #fff;
+  --control: #fff;
+  --field: #fff;
+  --subtle: #fafbfe;
+  --inset: #f1f2f8;
+  --line: #e5e7f0;
+  --control-line: #d9ddea;
+  --ink: #1c2239;
+  --text: #20243b;
+  --secondary: #555e76;
+  --muted: #68718a;
+  --accent: #5949e8;
+  --accent-text: #4f42bc;
+  --accent-soft: #edebff;
+  --accent-faint: #f6f5ff;
+  --accent-line: #dad6fa;
+  --primary: #5949e8;
+  --primary-hover: #483ad2;
+  --hero-start: #4d3ede;
+  --hero-end: #6958ef;
+  --hero-glow: #9686ff;
+  --success: #08765e;
+  --success-soft: #dff7ef;
+  --warning: #895000;
+  --warning-soft: #fff4dd;
+  --warning-line: #efd6a6;
+  --danger: #b52d4b;
+  --danger-soft: #fff0f4;
+  --info: #2e61b7;
+  --info-soft: #e6f0ff;
+  --track: #ebedf6;
+  --chart-secondary: #d9d5ff;
+  --toast: #232047;
+  --scrim: #17193255;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0d111d;
+  --surface: #161c2c;
+  --control: #20283c;
+  --field: #101625;
+  --subtle: #1b2235;
+  --inset: #111726;
+  --line: #2b344b;
+  --control-line: #3e4965;
+  --ink: #f3f5ff;
+  --text: #e7ebf9;
+  --secondary: #c1c9e1;
+  --muted: #a5afca;
+  --accent: #b4a7ff;
+  --accent-text: #c6bdff;
+  --accent-soft: #302b56;
+  --accent-faint: #201f3b;
+  --accent-line: #4d4776;
+  --primary: #6755df;
+  --primary-hover: #5a48cd;
+  --hero-start: #39308f;
+  --hero-end: #5344be;
+  --hero-glow: #7764de;
+  --success: #65e1bf;
+  --success-soft: #123935;
+  --warning: #ffcb80;
+  --warning-soft: #3b2c1d;
+  --warning-line: #674b2b;
+  --danger: #ff9bb2;
+  --danger-soft: #402134;
+  --info: #97c3ff;
+  --info-soft: #1d3355;
+  --track: #2b344c;
+  --chart-secondary: #5a528e;
+  --toast: #383268;
+  --scrim: #030610ad;
+}
+
+button.themeToggle {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: var(--accent-line);
+  background: var(--accent-faint);
+  color: var(--accent);
+}
+.themeToggle svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2;
+}
+[data-theme='dark'] .themeToggle {
+  background: var(--control);
+  border-color: var(--control-line);
+  color: #ffd387;
+}
+button.themeToggle:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .themeToggle svg {
+    transition: transform 180ms ease-out;
+  }
+  .themeToggle:hover svg {
+    transform: rotate(15deg);
+  }
+}

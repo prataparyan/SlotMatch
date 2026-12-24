@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '../main.tsx';
+import { ThemeToggle } from '../ThemeToggle.tsx';
 import type { WorkspaceActions } from '../workspaceTypes.ts';
 import type { Drive } from '../../shared.ts';
 import { errorMessage } from '../../shared.ts';
@@ -54,7 +55,8 @@ sampleDrive()
   .then((initial) => root.render(<Demo initial={initial} />))
   .catch((error) => {
     root.render(
-      <main className="wrap">
+      <main className="wrap entryError">
+        <ThemeToggle />
         <h1>Couldn’t open the demo</h1>
         <p role="alert">{errorMessage(error)}</p>
         <p>

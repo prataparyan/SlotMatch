@@ -5,8 +5,8 @@
   gap: 16px 24px;
   padding: 18px 22px;
   margin-bottom: 24px;
-  background: linear-gradient(105deg, #faf9ff, white 65%);
-  border-color: #dedbf9;
+  background: linear-gradient(105deg, var(--accent-faint), var(--surface) 65%);
+  border-color: var(--accent-line);
 }
 .capacityInfo {
   flex: 1 1 420px;
@@ -48,15 +48,15 @@
 .capacityChips span {
   font-size: 13px;
   font-weight: 550;
-  border: 1px solid #e3e2f7;
+  border: 1px solid var(--accent-line);
   border-radius: 8px;
   padding: 6px 9px;
-  background: white;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .capacityChips b,
 .capacityGain {
-  color: #08765b;
+  color: var(--success);
   font-weight: 700;
 }
 .capacityChips b {
@@ -67,7 +67,7 @@
     700 20px 'Space Grotesk Variable',
     sans-serif;
   display: block;
-  color: #4336bd;
+  color: var(--accent-text);
   margin-top: 3px;
 }
 dialog.capacityDialog {
@@ -123,18 +123,18 @@ dialog.capacityDialog {
   min-width: 0;
   padding: 8px;
   border-radius: 7px;
-  border: 1px solid #d9dbe7;
-  background-color: white;
+  border: 1px solid var(--control-line);
+  background-color: var(--field);
 }
 .capacityRow :disabled {
   opacity: 0.5;
 }
 .capacityWarning {
   font-size: 13px;
-  color: #8c4b03;
+  color: var(--warning);
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fff6e5;
+  background: var(--warning-soft);
 }
 .capacityDialog .foot {
   flex-wrap: wrap;

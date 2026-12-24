@@ -47,8 +47,8 @@ import { RescheduleDialog, type Review } from './RescheduleDialog.tsx';
 import { DrivePanel, SharePanel } from './Workspace.tsx';
 import { PlacementAnalytics } from './PlacementAnalytics.tsx';
 import { times, clock, initials, topics, loadDriveSheets } from './data.ts';
+import { ThemeToggle } from './ThemeToggle.tsx';
 import './style.css';
-
 import './workspace.css';
 import './campus.css';
 import { College, FileInput } from './College.tsx';
@@ -423,14 +423,24 @@ export function App({ data, workspace }: { data: Drive | null; workspace: Worksp
             </button>
           )}
           {demo && (
-            <button className="picker demoReset" onClick={() => window.location.reload()}>
+            <button
+              className="picker demoReset"
+              aria-label="Reset demo"
+              onClick={() => window.location.reload()}
+            >
               <RotateCcw /> Reset demo
             </button>
           )}
-          <button hidden={!data || !!demo} className="picker" onClick={() => open('drives')}>
+          <button
+            hidden={!data || !!demo}
+            className="picker"
+            aria-label="My drives"
+            onClick={() => open('drives')}
+          >
             <FolderOpen />
             My drives
           </button>
+          <ThemeToggle />
         </div>
       </nav>
       <main className="wrap">

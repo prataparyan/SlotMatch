@@ -2,7 +2,7 @@
   flex: 1 1 440px;
 }
 .analyticsPage {
-  --teal: #087e6b;
+  --teal: var(--success);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
@@ -66,16 +66,16 @@
   gap: 14px;
 }
 .analyticsControls .tabs {
-  background: #ebeef7;
+  background: var(--inset);
 }
 .analyticsFilters select {
   max-width: min(24vw, 270px);
 }
 .analyticsPage select {
   font: inherit;
-  background: white;
+  background: var(--field);
   color: var(--ink);
-  border: 1px solid #dfe2ec;
+  border: 1px solid var(--control-line);
   border-radius: 9px;
   padding: 9px 12px;
   min-width: 0;
@@ -104,7 +104,7 @@
   border-left: 1px solid var(--line);
 }
 .analyticsScore span {
-  color: #555f79;
+  color: var(--secondary);
   font-weight: 600;
 }
 .analyticsScore svg {
@@ -118,7 +118,7 @@
 }
 .analyticsScore:first-child {
   color: white;
-  background: linear-gradient(128deg, #5141d7, #7264f5);
+  background: linear-gradient(128deg, var(--hero-start), var(--hero-end));
 }
 .analyticsScore:first-child :is(small, span, svg) {
   color: #f3f1ff;
@@ -147,7 +147,7 @@
 }
 .analyticsKey span:before {
   content: '';
-  background: #d9d5ff;
+  background: var(--chart-secondary);
   width: 11px;
   height: 11px;
   border-radius: 3px;
@@ -172,12 +172,12 @@
   font-size: 13px;
 }
 .companyBars .barNumbers b {
-  color: #5143c7;
+  color: var(--accent-text);
   font-weight: 600;
 }
 .companyTrack,
 .analyticsMeter {
-  background: #f2f3fa;
+  background: var(--track);
   overflow: hidden;
   border-radius: 8px;
   position: relative;
@@ -191,7 +191,7 @@
   top: 0;
   height: 100%;
   border-radius: 8px;
-  background: #d9d5ff;
+  background: var(--chart-secondary);
 }
 .companyTrack div + div,
 .analyticsMeter span {
@@ -219,7 +219,7 @@
   flex-direction: column;
   border-bottom: 1px solid var(--line);
   padding-top: 24px;
-  background: repeating-linear-gradient(to top, transparent 0 29px, #f2f3f9 29px 30px);
+  background: repeating-linear-gradient(to top, transparent 0 29px, var(--line) 29px 30px);
 }
 .hourBars span {
   background: #a49af7;
@@ -275,7 +275,7 @@
 .analyticsChoice {
   font-weight: 600;
   font-size: 13px;
-  color: #525b76;
+  color: var(--secondary);
   display: grid;
   gap: 6px;
   min-width: 0;
@@ -304,11 +304,11 @@
   overflow: auto;
 }
 .slotAdvice li {
-  background: #f0eeff;
+  background: var(--accent-soft);
   border-radius: 8px;
   padding: 7px 10px;
   font-size: 13px;
-  color: #493ab5;
+  color: var(--accent-text);
   font-weight: 550;
   overflow-wrap: anywhere;
 }
@@ -356,8 +356,8 @@
   width: 115px;
 }
 .driveComparison td:last-child {
-  color: #4c40b8;
-  background: #f7f6ff;
+  color: var(--accent-text);
+  background: var(--accent-faint);
 }
 .analyticsHelp {
   padding: 3px 0 12px;
@@ -365,7 +365,7 @@
 }
 .analyticsHelp summary {
   font-weight: 650;
-  color: #525b76;
+  color: var(--secondary);
   cursor: pointer;
   width: fit-content;
 }

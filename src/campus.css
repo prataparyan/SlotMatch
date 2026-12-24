@@ -37,9 +37,9 @@
   font: inherit;
   font-weight: 450;
   color: var(--ink);
-  background: white;
+  background: var(--field);
   border-radius: 9px;
-  border: 1px solid #d9dbe7;
+  border: 1px solid var(--control-line);
   padding: 11px;
   max-width: 100%;
 }
@@ -58,8 +58,8 @@
   padding: 7px;
 }
 .demoNote {
-  background: #fff6dd;
-  color: #85540d;
+  background: var(--warning-soft);
+  color: var(--warning);
   border-radius: 8px;
   font-size: 13px;
   padding: 9px 12px;
@@ -81,7 +81,7 @@
   overflow-wrap: anywhere;
 }
 .verifiedRow svg {
-  color: #099479;
+  color: var(--success);
 }
 .campusHeading,
 .employer,
@@ -116,7 +116,7 @@
 }
 .campusSelect select {
   padding: 6px 10px;
-  color: #535c75;
+  color: var(--secondary);
   font-size: 13px;
 }
 .employer {
@@ -124,8 +124,8 @@
 }
 .companyIcon,
 .interviewTotal {
-  background: #eeecff;
-  color: #5344ca;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   border-radius: 12px;
 }
 .companyIcon {
@@ -185,7 +185,7 @@
   padding: 18px 21px;
   align-items: flex-start;
   flex-direction: column;
-  color: #666e87;
+  color: var(--muted);
   gap: 6px;
   white-space: normal;
   text-align: left;
@@ -196,7 +196,7 @@
   letter-spacing: -1px;
 }
 .funnel button.isActive {
-  background: linear-gradient(120deg, #5041d6, #6958f5);
+  background: linear-gradient(120deg, var(--hero-start), var(--hero-end));
   border-color: transparent;
   color: #efeeff;
 }
@@ -205,8 +205,8 @@
 }
 .appStatus {
   display: inline-flex;
-  background: #f0f1f6;
-  color: #555d75;
+  background: var(--inset);
+  color: var(--secondary);
   padding: 5px 10px;
   border-radius: 8px;
   font-size: 12px;
@@ -215,17 +215,17 @@
   width: max-content;
 }
 .appStatus.SCHEDULED {
-  background: #e0f7ef;
-  color: #13775b;
+  background: var(--success-soft);
+  color: var(--success);
 }
 .appStatus.WAITLISTED,
 .appStatus.APPLIED {
-  background: #fff3d4;
-  color: #855100;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 .appStatus.REJECTED {
-  background: #ffecf0;
-  color: #b33951;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .collegePage .roster td {
   padding-block: 13px;
@@ -251,20 +251,20 @@
   text-align: left;
   padding: 18px;
   gap: 14px;
-  color: #4336be;
-  background: #f0eeff;
+  color: var(--accent-text);
+  background: var(--accent-soft);
   width: 100%;
-  border: 1px solid #d6d2ff;
+  border: 1px solid var(--accent-line);
   border-radius: 15px;
   margin-bottom: 18px;
   justify-content: flex-start;
   font-size: 16px;
 }
 .demoSetup small {
-  color: #65609a;
+  color: var(--secondary);
 }
 .demoSetup .companyIcon {
-  background: white;
+  background: var(--control);
 }
 .demoSetup > svg {
   margin-left: auto;
@@ -277,7 +277,7 @@
   padding: 13px;
 }
 .campusForm input[readonly] {
-  background: #f7f8fc;
+  background: var(--canvas);
 }
 .pairFields {
   display: grid;
@@ -291,8 +291,8 @@
   padding-top: 12px;
 }
 .campusFileNote {
-  background: #f1f0ff;
-  color: #443aa0;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-size: 13px;
   padding: 12px 14px;
   border-radius: 9px;
@@ -307,15 +307,15 @@
   margin: 6px 0;
 }
 .sheetInput input[type='file'] {
-  background: #f9f9ff;
-  border: 1px dashed #ccc8f5;
+  background: var(--accent-faint);
+  border: 1px dashed var(--accent-line);
 }
 .sheetInput input::file-selector-button {
-  background: white;
+  background: var(--control);
   color: var(--accent);
   font: inherit;
   font-weight: 600;
-  border: 1px solid #d6d3f2;
+  border: 1px solid var(--accent-line);
   padding: 6px 10px;
   border-radius: 7px;
   margin-right: 12px;

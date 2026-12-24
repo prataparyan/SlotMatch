@@ -12,7 +12,7 @@
 }
 .liveBar {
   border-bottom: 1px solid var(--line);
-  background: #fcfcff;
+  background: var(--subtle);
   padding: 12px 22px;
   font-size: 13px;
   font-weight: 550;
@@ -28,7 +28,7 @@
   font-weight: 650;
   font-size: 12px;
   line-height: 1.35;
-  color: #077759;
+  color: var(--success);
   gap: 5px;
 }
 .liveConnection svg {
@@ -36,26 +36,26 @@
   height: 15px;
 }
 .liveConnection.offline {
-  color: #9b570e;
+  color: var(--warning);
 }
 .liveBadge {
   padding: 4px 8px;
-  background: #eeecff;
-  color: #5142c7;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   border-radius: 7px;
 }
 .liveBadge.late {
-  color: #915000;
-  background: #fff0d3;
+  color: var(--warning);
+  background: var(--warning-soft);
 }
 .liveBadge.present,
 .liveBadge.completed {
-  color: #066849;
-  background: #d9f8ed;
+  color: var(--success);
+  background: var(--success-soft);
 }
 .liveBadge.running {
-  color: #184cb2;
-  background: #dfebff;
+  color: var(--info);
+  background: var(--info-soft);
 }
 .liveHeading,
 .interviewPanel > .row,
@@ -74,8 +74,8 @@
   font-size: 13px;
 }
 .interviewPanel {
-  border: 1px solid #e1def6;
-  background: #fafaff;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-faint);
   border-radius: 12px;
   padding: 15px;
   margin: 16px 0;
@@ -101,7 +101,7 @@
   right: 20px;
   z-index: 10;
   max-width: min(420px, calc(100% - 40px));
-  background: #232047;
+  background: var(--toast);
   color: #fff;
   padding: 12px 15px;
   border-radius: 12px;

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { CheckCircle2, Clock3, KeyRound, LogOut, UserRound, BookOpen } from 'lucide-react';
 import { times, clock } from './data.ts';
 import { PasswordButton } from './PasswordButton.tsx';
+import { ThemeToggle } from './ThemeToggle.tsx';
 import { CheckIn, Connection } from './LiveInterview.tsx';
 
 export function StudentNav({
@@ -25,6 +26,7 @@ export function StudentNav({
             Sign out
           </button>
         </div>
+        <ThemeToggle />
       </div>
     </nav>
   );

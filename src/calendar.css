@@ -42,9 +42,9 @@
 }
 .calendarHint,
 .calendarReport {
-  background: #fff7e6;
-  color: #754300;
-  border: 1px solid #f6dfb8;
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning-line);
   border-radius: 12px;
   padding: 14px;
   margin: 12px 0;
@@ -62,14 +62,14 @@
   display: grid;
   gap: 4px;
   padding: 10px 0;
-  border-top: 1px solid #edd8ac;
+  border-top: 1px solid var(--warning-line);
   line-height: 1.45;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
 .conflictRow b,
 .calendarClear {
-  color: #08795f;
+  color: var(--success);
 }
 .calendarReport .actions {
   flex-wrap: wrap;

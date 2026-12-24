@@ -10,16 +10,16 @@
   margin-top: 16px;
   padding: 12px 16px;
   border-radius: 10px;
-  background: #edecff;
-  color: #414672;
+  background: var(--accent-soft);
+  color: var(--secondary);
   font-size: 14px;
 }
 .demoBanner strong {
   margin-right: 12px;
-  color: #3e32b5;
+  color: var(--accent-text);
 }
 .demoBanner a {
-  color: #4733c7;
+  color: var(--accent-text);
   font-weight: 700;
   text-underline-offset: 3px;
 }
