@@ -1,42 +1,69 @@
 # SlotMatch
 
-**[Open the interactive demo](https://slotmatch-demo.fancyrobin8192.chatgpt.site)** · No sign-in required
+**[Try the demo without signing in](https://slotmatch-demo.fancyrobin8192.chatgpt.site)** · **[Open the live app](https://slotmatch-u7ax.onrender.com)** · [API docs](https://slotmatch-u7ax.onrender.com/api/docs) · [Run locally](#run-locally)
 
-Manage college placements and schedule interviews before students register. Import a roster, track company shortlists and match available students to 30-minute sessions. Students can then claim their enrollment and see their own assignments across companies.
+SlotMatch helps college placement teams schedule interviews across companies. Import a shortlist and interviewer availability from Excel or CSV, preview the timetable and publish it. Students can register later and see their own interviews across companies.
 
-**Try it in a minute.** Select **Gain over greedy** to compare 15 greedy matches with 19 optimized matches on the same 21-student roster. Close the comparison, then select **Simulate changes → Apply changes** to schedule all 21 with two extra interview slots. Open **Algorithm Lab** to step through an augmenting path.
+**How much does matching matter?** On a [synthetic benchmark](scripts/benchmark.ts) with 1,000 students and 1,000 slots, Hopcroft–Karp scheduled **971 students** versus **827** for greedy first-fit. That's **144 more interviews** at the median across 15 seeded student orders. Run `npm run benchmark` to reproduce the comparison.
+
+## Try it in one minute
+
+1. In the [interactive demo](https://slotmatch-demo.fancyrobin8192.chatgpt.site), select **Gain over greedy**. With the same slots, first-fit schedules 15 of 21 students and maximum matching schedules 19.
+2. Close the comparison and choose **Simulate changes**. Preview the two extra slots, then **Apply changes** to schedule all 21. Open **Analytics** to check the updated coverage.
+3. In **Algorithm Lab**, select **Greedy trap**. Choose **Hopcroft–Karp → Show reroute** to see how moving one student frees the only slot another student can attend.
+
+The demo runs in one browser tab. **Reset demo** restores the sample. The live app uses persistent campus databases. Only use an account or roster entry assigned to you.
 
 **Use synthetic data only.** In the full app, student registration checks a name and enrollment ID. Anyone who knows both could claim an unregistered record. Verify identity through a college-controlled channel and restrict organizer registration before using real records. Email and OTP verification are disabled.
 
 ![SlotMatch sample timetable](docs/preview.png)
 
+## What placement teams can do
+
+| Task | How SlotMatch handles it |
+| --- | --- |
+| [Prevent double bookings](#cross-company-scheduling) | Check each student's interviews across companies and dates, including a configurable break. A stale preview must be refreshed before saving. |
+| [Handle a cancellation](#preview-a-schedule-change) | Maximize the number of interviews, then preserve as many existing appointments as possible. Review who moves or joins the waitlist before confirming. |
+| [Reduce the waitlist](#plan-extra-interview-slots) | Identify bottlenecks by topic and time. Simulate extra slots to see exactly how many more students can attend. |
+| [Run interviews live](#run-interviews-live) | Students check in, staff report delays and mark interviews complete, and affected dashboards refresh through Socket.IO. |
+| [Compare drives](#placement-analytics) | Track shortlisting, completion, utilization, cancellations and peak hours. Compare two saved drives or export the report as CSV. |
+| [Keep campuses separate](#hosted-campuses) | Each college has its own PostgreSQL database, role, accounts, sessions and audit history. |
+
 ## Architecture
+
+The live deployment serves the React app, Express API and Socket.IO from one HTTPS origin on Render. The server selects a campus at sign-in and checks the session in that campus's database on subsequent requests.
 
 ```mermaid
 flowchart TD
     UI["React + TypeScript<br/>Staff and student views"]
-    API["Node.js + Express<br/>Sessions and permissions"]
+    API["Render · Docker<br/>Node.js + Express"]
     Match["Scheduler<br/>Availability and conflicts"]
-    Solver["C++17 solver<br/>Hopcroft–Karp and<br/>min-cost max-flow"]
-    DB[("PostgreSQL via Prisma<br/>Rosters, plans and logs")]
-    Live["Socket.IO<br/>Session notifications"]
+    Solver["C++17 solver<br/>Hopcroft–Karp<br/>Min-cost max-flow"]
+    DB["Prisma<br/>One client per campus"]
+    Live["Socket.IO"]
+    N[("JIIT Noida<br/>Neon Postgres")]
+    S[("JUIT Solan<br/>Neon Postgres")]
+    G[("JUIT Guna<br/>Neon Postgres")]
 
-    UI <-->|"HTTP"| API
+    UI <-->|"HTTPS"| API
     API <-->|"Preview or confirm"| Match
     Match -->|"Graph"| Solver
     Solver -->|"Two plans"| Match
     API <-->|"Transactions"| DB
+    DB <--> N
+    DB <--> S
+    DB <--> G
     API -->|"After commit"| Live
     Live -.->|"Refresh signal"| UI
 ```
 
 1. **Preview.** The [scheduler](schedule.ts) filters candidate pairs against [existing company interviews](backend/calendar.ts) and the required break. The [C++ solver](cpp/solver.cpp) maximizes bookings. On edits it also minimizes disruption. A preview leaves the saved timetable unchanged.
-2. **Confirm.** The [API](backend/api.ts) checks the saved versions and commits the timetable and audit event together. A stale edit returns HTTP 409. PostgreSQL can run as one standalone database or as [separate campus databases](backend/campusDatabases.ts).
+2. **Confirm.** The [API](backend/api.ts) checks the saved versions and commits the timetable and audit event together. A stale edit returns HTTP 409. The [hosted database checks](backend/hostedCampuses.ts) reject a campus role that can connect to another campus database.
 3. **Refresh.** [Socket.IO](backend/realtime.ts) signals affected clients after commit. Clients fetch their authorized view over HTTP. The signal contains no student records.
 
 ### How the public demo works
 
-The [demo](src/demo) runs the same C++ solver in the browser via WebAssembly. Its sample timetable and interview status changes live in one tab. **Reset demo** restores the 21-student sample. Analytics compares the editable drive with a fixed synthetic drive. Sign-in, spreadsheet uploads, persistent storage and live updates across devices are available in the full app shown above.
+The [demo](src/demo) runs the same C++ solver in the browser via WebAssembly. Analytics compares the editable drive with a fixed synthetic drive. For sign-in, spreadsheet uploads, persistent storage and live updates across devices, use the [full app](https://slotmatch-u7ax.onrender.com) or [run a local copy](#run-locally).
 
 To rebuild the static site, run `npm ci`, put [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) on your path (`em++`, tested with 7.0.5), then run `npm run build:demo`. Serve only `build/demo/` at the site root over HTTPS or localhost. The browser build needs no database connection.
 
@@ -64,6 +91,7 @@ By default, the app starts a local PostgreSQL server on loopback, applies [migra
 | `npm run load:test` | Run a k6 test with eight authenticated users against a disposable PostgreSQL database |
 | `npm run build` | Check types, compile C++ and build the production UI |
 | `npm run serve` | Run an existing build |
+| `npm run start:neon` | Build and run against the three hosted databases in a private [campus configuration](#hosted-campuses) |
 
 Vite builds the React components from `.tsx`. Node runs the server and scripts directly from `.ts` using type stripping. Run `npm run typecheck` to check types without rebuilding the UI. The JavaScript integration tests exercise these same modules, including requests with intentionally invalid input.
 
@@ -91,6 +119,8 @@ Open [SlotMatch on port 4211](http://127.0.0.1:4211) and create a **new test acc
 The [multi-stage image](Dockerfile) builds the React app and C++17 solver, then runs Node as a non-root user. PostgreSQL stays on the internal network. The app uses its own database role, runs migrations and checks database connectivity at [the health endpoint](http://127.0.0.1:4211/api/health). Set `SLOTMATCH_PORT` to choose another port. Stop the stack with `docker compose --env-file .env.docker down`. Keep the volume to retain data. Avoid `down --volumes` unless you intend to erase that deployment.
 
 ## Try a college placement drive
+
+Use a fresh local or Docker Compose database for this walkthrough. The hosted app already has one college per database and disables college creation.
 
 1. Sign in as an organizer. Open **College → Try 100 students**. The app creates a sample college with a unique code and two companies. Note the college code.
 2. In **Company A**, select the counts to filter 100 records down to 90 eligible students, 50 applicants and 45 shortlisted students. All 45 have a slot in this example. Open the timetable to inspect the matching.
@@ -126,7 +156,7 @@ Student registration uses college rosters. Importing a standalone timetable does
 
 | College | College code | Demo student | Enrollment ID |
 | --- | --- | --- | --- |
-| Jaypee Institute of Information Technology, Noida | JIIT-NOIDA | Aryan Singh | 20 |
+| JIIT Noida | JIIT-NOIDA | Aryan Singh | 20 |
 | JUIT Solan | JUIT-SOLAN | Aditi Verma | 120 |
 | JUIT Guna | JUIT-GUNA | Naman Joshi | 220 |
 
@@ -138,9 +168,11 @@ For the three-campus demo, create the three rosters above and stop the local ser
 
 | Campus | Owner username | PostgreSQL database |
 | --- | --- | --- |
-| Noida | `noida_owner` | `slotmatch_noida` |
-| Guna | `guna_owner` | `slotmatch_guna` |
-| Solan | `solan_owner` | `slotmatch_solan` |
+| JIIT Noida | `noida_owner` | `slotmatch_noida` |
+| JUIT Guna | `guna_owner` | `slotmatch_guna` |
+| JUIT Solan | `solan_owner` | `slotmatch_solan` |
+
+Username sign-in, student sign-in and student registration all show **JIIT Noida**. The [display label](src/collegeDirectory.ts) preserves the college's full name and the `JIIT-NOIDA` code used in imports.
 
 Noida keeps the original organizer password and standalone drives. Guna and Solan get independent random passwords saved in separate files in the new private folder. Move those credentials to a password manager and remove the files. Never commit credentials or database files.
 
@@ -256,7 +288,7 @@ Production mode (`NODE_ENV=production`) requires either `DATABASE_URL` or the th
 
 ### Hosted campuses
 
-Use three databases on one PostgreSQL instance. Each database needs one college and its owner from the campus table above. Keep student data synthetic while email verification is disabled.
+The [live app](https://slotmatch-u7ax.onrender.com) uses three PostgreSQL databases in one Neon project. Each database has its own login role and one college with its designated owner. The [campus tests](test/hosted-campuses.test.mjs) check that the server refuses to start with a missing URL, a swapped campus role or permission to connect to another campus database.
 
 | Secret | Database and runtime role |
 | --- | --- |
@@ -265,6 +297,17 @@ Use three databases on one PostgreSQL instance. Each database needs one college 
 | `GUNA_DATABASE_URL` | `slotmatch_guna` |
 
 Use the pooled URLs for these roles in the server's environment. Leave `DATABASE_URL` and `DATABASE_URL_UNPOOLED` unset in this mode. Keep the admin connection from Neon CLI in the ignored `.env.local` file. Never put admin credentials in the frontend or the hosted app.
+
+**Where edits are saved.** The live app and any local process using the same Neon connections share the same records. A default local installation and Docker Compose each have their own data. Pushing code to GitHub does not copy records between databases.
+
+#### Render deployment
+
+1. Connect the GitHub repository to a Render **Web Service**. Select `main`, **Docker** and the region closest to the database. This deployment uses Singapore for both Render and Neon. Leave the root directory and Docker command blank so Render uses the [Dockerfile](Dockerfile) at the repository root.
+2. Add the three campus secrets above and set `COOKIE_SECURE=true`. Set the health check path to [`/api/health`](https://slotmatch-u7ax.onrender.com/api/health). The endpoint queries all three databases before returning `{"ok":true}`.
+3. Set `APP_ORIGIN` to the service's exact HTTPS origin, without a trailing slash. For this deployment it is `https://slotmatch-u7ax.onrender.com`. If Render assigns the URL during the first deploy, use **Environment → Edit → Save and deploy** after adding it. Both browser writes and live connections check this origin.
+4. Select [**After CI Checks Pass**](https://render.com/docs/deploys) for automatic deployments. GitHub Actions runs the [test suite and production build](.github/workflows/check.yml) and a [Docker Compose smoke test](.github/workflows/compose.yml) on each push. A successful deployment serves the updated UI and API together.
+
+#### Migrations and local testing
 
 Before each schema update, back up the databases. Apply `npm run db:migrate` separately to each campus with `DATABASE_URL` set to its direct admin connection in a private shell. The runtime roles need connection access only to their own campus, usage on the public schema, read/write access to application tables and read-only access to `_prisma_migrations`. The server checks the campus, owner, permissions and applied migrations before serving traffic.
 
@@ -343,7 +386,7 @@ For a roster of N students, keeping the same date, mentor, time and topic costs 
 
 ### API and CLI
 
-Open [Swagger UI](http://localhost:4210/api/docs) in the same browser and hostname as your signed-in account. For Docker use [port 4211](http://127.0.0.1:4211/api/docs). Try **GET /session → Try it out → Execute** first. Writes affect the connected database. The UI serves its assets locally and uses the browser's session cookie. The [OpenAPI JSON](http://localhost:4210/api/openapi.json) describes 32 HTTP operations. Socket.IO events are described under **Live connections**.
+Browse the [hosted Swagger UI](https://slotmatch-u7ax.onrender.com/api/docs) or [OpenAPI JSON](https://slotmatch-u7ax.onrender.com/api/openapi.json). Try **GET /session → Try it out → Execute** to check the current session. Writes affect the connected database. For experiments, open [local Swagger UI](http://localhost:4210/api/docs) or [Docker Compose Swagger UI](http://127.0.0.1:4211/api/docs) using the same hostname as your signed-in account. See [Live connections](#live-connections) for Socket.IO events.
 
 Register or sign in via `POST /api/register` or `POST /api/login` with a JSON username and password. Send the session cookie on subsequent requests. Use `GET /api/session` to list accessible drives and `POST /api/logout` with an empty JSON object to sign out.
 
